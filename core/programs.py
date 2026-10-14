@@ -652,8 +652,6 @@ SIEMENS_UNITS = (
     ("siemens smart infrastructure", "Siemens Smart Infrastructure", "si", False),
     ("smart infrastructure", "Siemens Smart Infrastructure", "si", True),
     ("siemens mobility", "Siemens Mobility", "mobility", False),
-    ("siemens healthineers", "Siemens Healthineers", "", False),
-    ("healthineers", "Siemens Healthineers", "", False),
     ("siemens energy", "Siemens Energy", "", False),
     ("siemens gamesa", "Siemens Gamesa", "", False),
     ("siemens financial services", "Siemens Financial Services", "", False),
@@ -664,6 +662,18 @@ SIEMENS_UNITS = (
     ("siemens", "Siemens", "", False),
 )
 
+# Companies that carry the Siemens name but are not Siemens AG: a startup's work with one is not a
+# relationship with Siemens. Siemens Healthineers is a separately listed company, outside Siemens AG
+# and its units (DI, SI, SMO); "Healthineers works with dppflash" read as "Works with Siemens".
+NOT_SIEMENS_AG = ("siemens healthineers", "healthineers")
+_NOT_SIEMENS_AG = re.compile(r"(?<!\w)(?:" + "|".join(map(re.escape, NOT_SIEMENS_AG)) + r")(?!\w)", re.I)
+
+
+def mask_not_siemens_ag(passage: str) -> str:
+    """The passage with every NOT_SIEMENS_AG name blanked, same length, so offsets still line up."""
+    return _NOT_SIEMENS_AG.sub(lambda m: " " * len(m.group(0)), passage)
+
+
 # Product names that say Siemens on their own. Any other catalog tool name ("NX", "Capital",
 # "Process Simulate") is an ordinary word or a generic phrase too, so it counts only beside "Siemens".
 SIEMENS_BRANDS = ("teamcenter", "simcenter", "opcenter", "tecnomatix", "polarion", "mendix", "mindsphere",
@@ -672,6 +682,7 @@ SIEMENS_BRANDS = ("teamcenter", "simcenter", "opcenter", "tecnomatix", "polarion
 
 def siemens_unit(passage: str) -> tuple[str, str] | None:
     """(unit, department id) for the most specific Siemens unit a lower-cased passage names, or None."""
+    passage = mask_not_siemens_ag(passage)
     says_siemens = "siemens" in passage
     for alias, unit, department, needs_siemens in SIEMENS_UNITS:     # most specific first
         if (says_siemens or not needs_siemens) and re.search(rf"(?<!\w){re.escape(alias)}(?!\w)", passage):
@@ -694,4 +705,11 @@ def engagement_label(e: dict) -> str:
 
 def sourced_engagements(engagements) -> list[dict]:
     """The engagements a reviewer can open a source for — the only ones that earn the bonus."""
-    return [e for e in engagements or [] if isinstance(e, dict) and str(e.get("source_url", "")).startswith("http")]
+    return [e for e in siemens_ag_engagements(engagements) if str(e.get("source_url", "")).startswith("http")]
+
+
+def siemens_ag_engagements(engagements) -> list[dict]:
+    """Engagements with Siemens AG only: drops a NOT_SIEMENS_AG unit, which runs stored before the
+    rule recorded as "Siemens Healthineers"."""
+    return [e for e in engagements or [] if isinstance(e, dict)
+            and not _NOT_SIEMENS_AG.fullmatch(str(e.get("unit", "")).strip())]

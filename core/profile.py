@@ -1605,7 +1605,7 @@ _FOUNDED_YEAR = re.compile(r"(?:found(?:ed|ation)|established|since|incorporated
 _SIEMENS_QUERIES = {
     "sr_engage": "{c} Siemens partnership OR pilot OR customer OR collaboration",
     "sr_invest": '{c} next47 OR "Siemens Financial Services" OR "Siemens Xcelerator"',
-    "sr_units": '{c} "Siemens Mobility" OR "Smart Infrastructure" OR "Digital Industries" OR Healthineers',
+    "sr_units": '{c} "Siemens Mobility" OR "Smart Infrastructure" OR "Digital Industries"',
     "sr_products": '{c} Siemens integration Teamcenter OR Simcenter OR SIMATIC OR "Insights Hub" OR Mendix',
 }
 
@@ -1634,7 +1634,7 @@ def _product_matcher() -> tuple:
         return re.compile(rf"(?<!\w)(?:{'|'.join(map(re.escape, names))})(?!\w)", re.I), names
 
 
-_SIEMENS_ANCHOR = re.compile(r"siemens|healthineers|next47|"
+_SIEMENS_ANCHOR = re.compile(r"siemens|next47|"
                              + "|".join(re.escape(b) for b in programs_mod.SIEMENS_BRANDS))
 
 
@@ -1652,6 +1652,8 @@ def _siemens_in(passage: str, original: str, company: str, own_site: bool, url: 
     """Engagements one lower-cased passage states between the company and Siemens."""
     matcher, products = _product_matcher()
     out = []
+    # "Siemens Healthineers" is not Siemens: its "siemens" is no anchor. The quote keeps the original.
+    passage = programs_mod.mask_not_siemens_ag(passage)
     for m in _SIEMENS_ANCHOR.finditer(passage):
         i = m.start()
         seg = passage[max(0, i - _REL_WINDOW): i + _REL_WINDOW]
@@ -2019,7 +2021,10 @@ def _siemens_as_customer(prof: dict) -> None:
     customer = any(e.get("type") == "customer" and str(e.get("source_url", "")).startswith("http")
                    for e in prof.get("siemens_engagements") or [])
     names = prof.setdefault("reference_customers", [])
-    if customer and not any(str(n).strip().lower().startswith("siemens") for n in names):
+    # "Siemens Healthineers" among the customers is another company, not Siemens already listed.
+    listed = any(str(n).strip().lower().startswith("siemens")
+                 and str(n).strip().lower() not in programs_mod.NOT_SIEMENS_AG for n in names)
+    if customer and not listed:
         names.append("Siemens")
 
 

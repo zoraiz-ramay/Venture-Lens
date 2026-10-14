@@ -34,6 +34,7 @@ import datetime as _dt
 import re
 from urllib.parse import urlparse
 
+from .programs import siemens_ag_engagements
 from .text import dedupe_people, founders_first, person_key, same_person
 
 MARKET_MAX_AGE_DAYS = 548                    # 18 months: an undated figure, by when it was found
@@ -274,6 +275,8 @@ def merge_profile(fresh: dict, prior_runs: list, now: str, report: dict) -> dict
         if merged or _get(dp, path) is not None:
             _set(dp, path, merged)
     founders_first(dp)
+    if isinstance(dp.get("siemens_engagements"), list):    # an earlier run's Healthineers is not carried
+        dp["siemens_engagements"] = siemens_ag_engagements(dp["siemens_engagements"])
     history = dp["history"] if isinstance(dp.get("history"), dict) else {}
     for path, spec in _SCALARS:
         fresh_val = _get(dp, path)

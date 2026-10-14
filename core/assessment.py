@@ -13,6 +13,7 @@ pillar and team results, so a traction-rubric change cannot leave a stale total 
 from __future__ import annotations
 
 from . import pillars as P
+from .programs import siemens_ag_engagements, sourced_engagements
 from .market import VERSION as MARKET_VERSION
 from .team_ecosystem import CRITERIA as TEAM_CRITERIA, VERSION as TEAM_VERSION
 from .text import is_named_org
@@ -201,12 +202,45 @@ def _named_customers(result: dict) -> dict:
     return result if kept == names else {**result, "deep_profile": {**dp, "reference_customers": kept}}
 
 
+def _siemens_ag_only(result: dict) -> dict:
+    """Runs stored before Siemens Healthineers stopped counting as Siemens (programs.NOT_SIEMENS_AG).
+
+    Only ever removes: its engagements leave the relationship, and a Collaborate +1 that rested on
+    them alone goes back to the model's total. A bonus with any Siemens AG engagement stays.
+    """
+    if not isinstance(result, dict):
+        return result
+    dp = result.get("deep_profile")
+    if isinstance(dp, dict) and isinstance(dp.get("siemens_engagements"), list):
+        kept = siemens_ag_engagements(dp["siemens_engagements"])
+        if kept != dp["siemens_engagements"]:
+            result = {**result, "deep_profile": {**dp, "siemens_engagements": kept}}
+    a = result.get("assessment")
+    c = ((a or {}).get("pillars") or {}).get("Collaborate") if isinstance(a, dict) else None
+    if not isinstance(c, dict) or not c.get("relationship_bonus"):
+        return result
+    linked = sourced_engagements(c.get("siemens_relationship"))
+    if linked == c.get("siemens_relationship"):
+        return result
+    if linked:
+        c = {**c, "siemens_relationship": linked}
+    else:
+        c = {**{k: v for k, v in c.items() if k not in ("relationship_bonus", "siemens_relationship", "model_total")},
+             "total": c.get("model_total", c.get("total"))}
+        c["notes"] = [n for n in c.get("notes") or [] if not str(n).startswith("+1 for an existing Siemens")]
+        if str(c.get("next_step", "")).startswith("Build on the existing Siemens relationship"):
+            c["next_step"] = ""
+        if isinstance(c.get("criteria"), list) and len(c["criteria"]) > 2 and isinstance(c.get("total"), int):
+            c["band"] = P.band(c["total"], c["criteria"][2]["score"])
+    return {**result, "assessment": {**a, "pillars": {**a["pillars"], "Collaborate": c}}}
+
+
 def hydrate(result: dict) -> dict:
     """A result whose traction, components, total and headline score agree — live or stored.
 
     Legacy runs (no department) only get the traction rubric; there is nothing to total.
     """
-    result = with_traction(_named_customers(result))
+    result = with_traction(_named_customers(_siemens_ag_only(result)))
     if not isinstance(result, dict) or not isinstance(result.get("assessment"), dict) \
             or not result.get("department"):
         return result

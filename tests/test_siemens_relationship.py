@@ -28,7 +28,6 @@ def found(body, key="news", href="https://news.example/a", row=ROW, prof=None):
     ("Acme and Siemens announce a strategic partnership for factory AI.", "Siemens", "partner"),
     ("Acme was selected for the Siemens Xcelerator startup program cohort.", "Siemens Xcelerator", "programme"),
     ("Acme and Siemens Energy co-develop a turbine inspection system.", "Siemens Energy", "joint_project"),
-    ("Acme becomes a supplier to Siemens Healthineers for imaging components.", "Siemens Healthineers", "supplier"),
 ])
 def test_each_kind_of_engagement_is_read_from_a_third_party_result(body, unit, kind):
     (e,) = found(body)
@@ -54,6 +53,9 @@ def test_the_startups_own_site_counts_but_is_labelled_claimed():
     "Acme is built on NX and partners with local firms.",                   # "NX" without "Siemens"
     "Siemens Mobility pilots rail monitoring in Munich.",                   # Siemens, but not Acme
     "Acme serves smart infrastructure projects for cities.",                # a unit name as a phrase
+    # Siemens Healthineers is a separate company, not Siemens AG (the dppflash.de report).
+    "Acme becomes a supplier to Siemens Healthineers for imaging components.",
+    "Healthineers is a customer of Acme for DPP reporting.",
     # Named in one list, not working together (a real false positive, from Wandelbots' results).
     "We're thrilled to be part of this new collaborative AI ecosystem, alongside SAP, Siemens, Acme and others.",
 ])
@@ -197,3 +199,44 @@ def test_a_sourced_siemens_customer_relationship_is_a_reference_customer(engagem
     prof = {"siemens_engagements": engagements, "reference_customers": list(before)}
     P._siemens_as_customer(prof)
     assert prof["reference_customers"] == after
+
+
+# ------------------------------------------------------------ Siemens Healthineers is not Siemens AG
+
+HEALTHINEERS = {"unit": "Siemens Healthineers", "department": "", "type": "customer", "product": "",
+                "year": "", "quote": "Siemens Healthineers is a customer of Acme.",
+                "source_url": "https://news.example/h", "claimed": False}
+MOBILITY = {**HEALTHINEERS, "unit": "Siemens Mobility", "department": "mobility",
+            "quote": "Acme pilots with Siemens Mobility.", "source_url": "https://news.example/m"}
+
+
+def test_a_healthineers_customer_does_not_make_siemens_a_customer():
+    prof = {"siemens_engagements": found("Siemens Healthineers is a customer of Acme."),
+            "reference_customers": ["Siemens Healthineers"]}
+    assert prof["siemens_engagements"] == []
+    prof = {"siemens_engagements": [MOBILITY], "reference_customers": ["Siemens Healthineers"]}
+    P._siemens_as_customer(prof)
+    assert prof["reference_customers"] == ["Siemens Healthineers", "Siemens"]
+
+
+def test_a_stored_healthineers_engagement_is_dropped_on_read_with_its_bonus():
+    collab = {"pillar": "Collaborate", "status": "assessed", "total": 5, "model_total": 4,
+              "relationship_bonus": 1, "siemens_relationship": [HEALTHINEERS], "band": "review",
+              "criteria": [{"score": 2}, {"score": 1}, {"score": 1}],
+              "notes": ["+1 for an existing Siemens relationship (Siemens Healthineers: customer)."]}
+    run = {"deep_profile": {"siemens_engagements": [HEALTHINEERS]},
+           "assessment": {"pillars": {"Collaborate": collab}}}
+    out = assessment._siemens_ag_only(run)
+    c = out["assessment"]["pillars"]["Collaborate"]
+    assert out["deep_profile"]["siemens_engagements"] == []
+    assert c["total"] == 4 and "relationship_bonus" not in c and c["notes"] == []
+    both = assessment._siemens_ag_only({**run, "assessment": {"pillars": {"Collaborate": {
+        **collab, "siemens_relationship": [HEALTHINEERS, MOBILITY]}}}})
+    kept = both["assessment"]["pillars"]["Collaborate"]
+    assert kept["total"] == 5 and kept["siemens_relationship"] == [MOBILITY]
+
+
+def test_healthineers_earns_no_collaborate_bonus():
+    pillar = {"pillar": "Collaborate", "status": "assessed", "total": 4,
+              "criteria": [{"score": 2}, {"score": 1}, {"score": 1}]}
+    assert pillars.with_relationship_bonus(pillar, [HEALTHINEERS]) == pillar

@@ -39,10 +39,18 @@ _restored = False
 
 
 _BACKUP_PREFIX = "data/backups/"
+# A redeploy overlaps two containers: the new one restores data/runs.db while the old one is still
+# serving and, at shutdown, flushes its pending upload. Without a fence that last upload replaces
+# the new container's copy, and every run saved since the new container started is gone. So each
+# container claims data/runs.db by writing its token here; one that finds a newer token is
+# "superseded" and saves under _CONFLICT_PREFIX instead, where nothing it writes can overwrite.
+_S3_OWNER_KEY = "data/runs.db.owner"
+_CONFLICT_PREFIX = "data/conflicts/"
 # What this process knows about the S3 copy, for /api/status. "blocked" means the restore failed for
 # a reason other than "there is no copy yet": the local database may be empty, and uploading it
 # would replace every stored run in S3 with nothing, so this process does not upload at all.
-sync_state = {"restore": "pending", "blocked": False, "last_upload": "", "last_error": ""}
+sync_state = {"restore": "pending", "blocked": False, "superseded": False,
+              "last_upload": "", "last_error": ""}
 _backed_up_on = ""
 
 
@@ -107,6 +115,9 @@ def _restore_locked() -> None:
         sync_state["restore"] = "local"
         log.info("[store] Local DB already exists at %s, skipping S3 restore", DB_PATH)
         return
+    # Claimed before the download, not after: an upload the old container makes in between then
+    # goes to conflicts/ rather than into a copy this container has already read past.
+    _claim_ownership()
     tmp = f"{DB_PATH}.s3tmp.{os.getpid()}"
     for attempt in range(4):
         try:
@@ -130,6 +141,54 @@ def _restore_locked() -> None:
     log.error("[store] Could not restore DB from s3://%s/%s; uploads are OFF for this process so an "
               "empty database cannot overwrite the stored one: %s", _s3_bucket(), _S3_DB_KEY,
               sync_state["last_error"])
+
+
+def _owner_path() -> str:
+    return DB_PATH + ".owner"
+
+
+def _claim_ownership() -> None:
+    """Make this container the one whose uploads go to data/runs.db.
+
+    The token is kept beside the database so the second gunicorn worker, which finds runs.db
+    already restored, uses the same one. A failed claim is only logged: it leaves the previous
+    owner's token in place, so this container's first upload sees it is "superseded" and saves to
+    conflicts/ — the safe direction."""
+    import secrets
+    import socket
+    token = f"{datetime.now(timezone.utc):%Y%m%dT%H%M%SZ}-{socket.gethostname()}-{secrets.token_hex(4)}"
+    with open(_owner_path(), "w") as f:
+        f.write(token)
+    try:
+        _s3_client().upload_file(_owner_path(), _s3_bucket(), _S3_OWNER_KEY)
+    except Exception as exc:
+        sync_state["last_error"] = str(exc)[:300]
+        log.warning("[store] Could not claim s3://%s/%s: %s", _s3_bucket(), _S3_OWNER_KEY, exc)
+
+
+def _my_token() -> str:
+    try:
+        with open(_owner_path()) as f:
+            return f.read().strip()
+    except OSError:
+        return ""
+
+
+def _current_owner(client) -> str | None:
+    """The token in S3, "" when there is none yet (a bucket written before the fence existed).
+    Any other failure raises: an owner that cannot be read is not an owner that is absent."""
+    tmp = f"{DB_PATH}.owner.s3tmp.{os.getpid()}.{threading.get_ident()}"
+    try:
+        client.download_file(_s3_bucket(), _S3_OWNER_KEY, tmp)
+        with open(tmp) as f:
+            return f.read().strip()
+    except Exception as exc:
+        if _missing(exc):
+            return ""
+        raise
+    finally:
+        if os.path.exists(tmp):
+            os.remove(tmp)
 
 
 # Writes within this many seconds share one upload. Every write used to start its own thread
@@ -186,6 +245,20 @@ def _upload_now() -> None:
                 return
             _snapshot(tmp)
             client = _s3_client()
+            mine = _my_token()
+            if not sync_state["superseded"]:
+                owner = _current_owner(client)
+                if owner and owner != mine:
+                    sync_state["superseded"] = True
+                    log.error("[store] A newer container owns s3://%s/%s; this one now saves to %s "
+                              "only", _s3_bucket(), _S3_DB_KEY, _CONFLICT_PREFIX)
+            if sync_state["superseded"]:
+                # One key per container, overwritten by its own later uploads: its final state is
+                # kept for a manual merge, and data/runs.db is never touched.
+                key = f"{_CONFLICT_PREFIX}runs-{mine or os.getpid()}.db"
+                client.upload_file(tmp, _s3_bucket(), key)
+                log.warning("[store] Saved superseded DB to s3://%s/%s", _s3_bucket(), key)
+                return
             client.upload_file(tmp, _s3_bucket(), _S3_DB_KEY)
             sync_state["last_upload"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
             log.debug("[store] Synced DB to s3://%s/%s", _s3_bucket(), _S3_DB_KEY)

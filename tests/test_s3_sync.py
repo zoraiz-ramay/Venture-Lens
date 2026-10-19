@@ -56,6 +56,9 @@ def fake_s3(monkeypatch, tmp_path):
     uploads = []
 
     class Client:
+        def download_file(self, bucket, key, dest):
+            raise _ClientError("404")              # no owner token: a bucket from before the fence
+
         def upload_file(self, src, bucket, key):
             if key == store._S3_DB_KEY:             # not the dated daily copy
                 uploads.append(_companies(src))
@@ -93,6 +96,11 @@ def test_a_pending_upload_is_flushed_at_shutdown(wal_db, fake_s3, monkeypatch):
 
 # ----------------------------------------------------------------- a redeploy keeps every stored run
 
+def _fresh_state():
+    return {"restore": "pending", "blocked": False, "superseded": False,
+            "last_upload": "", "last_error": ""}
+
+
 class _ClientError(Exception):
     def __init__(self, code):
         super().__init__(code)
@@ -107,21 +115,30 @@ def fresh_container(tmp_path, monkeypatch):
     monkeypatch.setattr(store, "_restored", False)
     monkeypatch.setattr(store, "_upload_scheduled", False)
     monkeypatch.setattr(store, "_backed_up_on", "")
-    monkeypatch.setattr(store, "sync_state", {"restore": "pending", "blocked": False,
-                                              "last_upload": "", "last_error": ""})
+    monkeypatch.setattr(store, "sync_state", _fresh_state())
     monkeypatch.setattr(store, "_s3_available", lambda: True)
     monkeypatch.setattr(time, "sleep", lambda s: None)
     return path
 
 
 def _client(monkeypatch, download):
-    calls = {"uploads": []}
+    calls = {"uploads": [], "owner": None}
 
     class Client:
         def download_file(self, bucket, key, dest):
+            if key == store._S3_OWNER_KEY:
+                if calls["owner"] is None:
+                    raise _ClientError("404")
+                with open(dest, "w") as f:
+                    f.write(calls["owner"])
+                return
             download(dest)
 
         def upload_file(self, src, bucket, key):
+            if key == store._S3_OWNER_KEY:
+                with open(src) as f:
+                    calls["owner"] = f.read()
+                return
             calls["uploads"].append((key, _companies(src)))
 
     monkeypatch.setattr(store, "_s3_client", lambda: Client())
@@ -170,8 +187,7 @@ def test_a_failed_restore_never_uploads_the_empty_database_over_the_stored_one(f
     store._upload_now()
     # The second gunicorn worker finds a runs.db on disk, but it is the empty one.
     monkeypatch.setattr(store, "_restored", False)
-    monkeypatch.setattr(store, "sync_state", {"restore": "pending", "blocked": False,
-                                              "last_upload": "", "last_error": ""})
+    monkeypatch.setattr(store, "sync_state", _fresh_state())
     store._restore_from_s3()
     store._upload_now()
     assert store.sync_state["blocked"] and calls["uploads"] == []
@@ -210,3 +226,60 @@ def test_s3_uses_the_instance_role_and_this_apps_bucket(monkeypatch):
     assert s3.S3_BUCKET == os.getenv("S3_BUCKET", "hydra-data-app-venture-lens-hydra")
     monkeypatch.setenv("S3_SYNC", "0")
     assert s3._available() is False
+
+
+# ----------------------------------------------------------------- overlapping containers in a redeploy
+
+def test_the_old_container_cannot_overwrite_the_new_ones_database(fresh_container, monkeypatch):
+    """Old container keeps serving while the new one restores; its shutdown flush must not
+    replace data/runs.db with a copy that lacks the new container's runs."""
+    calls = _client(monkeypatch, lambda dest: _stored_db(dest, ["Wandelbots"]))
+    old_path = fresh_container
+    store._restore_from_s3()                         # the old container, deployed earlier
+    old_token = store._my_token()
+
+    new_path = os.path.join(os.path.dirname(old_path), "new", "runs.db")
+    monkeypatch.setattr(store, "DB_PATH", new_path)  # the new container: own disk, same bucket
+    monkeypatch.setattr(store, "_restored", False)
+    monkeypatch.setattr(store, "sync_state", _fresh_state())
+    store._restore_from_s3()
+    assert store._my_token() not in ("", old_token)
+    con = sqlite3.connect(new_path)
+    con.execute("INSERT INTO runs (company) VALUES ('Celonis')")
+    con.commit()
+    con.close()
+    store._upload_now()
+    main = [c for k, c in calls["uploads"] if k == "data/runs.db"]
+    assert main == [["Wandelbots", "Celonis"]]
+
+    # The old container's shutdown flush: its own disk, its own token, a run the new one lacks.
+    monkeypatch.setattr(store, "DB_PATH", old_path)
+    monkeypatch.setattr(store, "sync_state", _fresh_state())
+    con = sqlite3.connect(old_path)
+    con.execute("INSERT INTO runs (company) VALUES ('OldOnly')")
+    con.commit()
+    con.close()
+    store._upload_now()
+    assert store.sync_state["superseded"]
+    assert [c for k, c in calls["uploads"] if k == "data/runs.db"] == main
+    assert calls["uploads"][-1] == (f"data/conflicts/runs-{old_token}.db", ["Wandelbots", "OldOnly"])
+
+
+def test_a_bucket_written_before_the_fence_still_syncs(fresh_container, monkeypatch):
+    calls = _client(monkeypatch, lambda dest: _stored_db(dest, ["A"]))
+    store._restore_from_s3()
+    calls["owner"] = None                            # the claim did not land
+    store._upload_now()
+    assert ("data/runs.db", ["A"]) in calls["uploads"] and not store.sync_state["superseded"]
+
+
+def test_an_unreadable_owner_skips_the_upload_instead_of_guessing(fresh_container, monkeypatch):
+    calls = _client(monkeypatch, lambda dest: _stored_db(dest, ["A"]))
+    store._restore_from_s3()
+
+    def throttled(self, bucket, key, dest):
+        raise _ClientError("SlowDown")
+    monkeypatch.setattr(type(store._s3_client()), "download_file", throttled)
+    store._upload_now()
+    assert [k for k, _ in calls["uploads"] if k == "data/runs.db"] == []
+    assert not store.sync_state["superseded"] and "SlowDown" in store.sync_state["last_error"]

@@ -254,7 +254,7 @@ def status(user: Principal = Depends(current_user)) -> dict:
             "s3_available": _s3._available(),
             # Whether stored runs survive a redeploy: "restored" / "fresh" / "local" are healthy,
             # "failed" means this container is not saving to S3 (see store._restore_from_s3).
-            "db_sync": {k: store.sync_state[k] for k in ("restore", "blocked", "last_upload")}}
+            "db_sync": {k: store.sync_state[k] for k in ("restore", "blocked", "superseded", "last_upload")}}
 
 
 @app.get("/api/search")

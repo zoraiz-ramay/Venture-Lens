@@ -1,4 +1,7 @@
-"""Private run storage and durable job snapshots in the existing Redis backend."""
+"""Private runs (stored in SQLite, see store.private_put) and the Redis locks around them.
+
+Private runs used to be Redis keys too. Redis in this container keeps nothing on disk, so every
+redeploy erased every reviewer's Tracxn evaluations; the database is restored from S3 instead."""
 import json
 import hashlib
 import secrets
@@ -6,7 +9,6 @@ import threading
 from contextlib import contextmanager
 from api.auth import sessions
 
-TTL = 30 * 86400
 _lock = threading.RLock()
 
 
@@ -19,17 +21,13 @@ def locked(key, timeout=30, blocking_timeout=5):
 
 
 def private_save(oid, name, result):
+    from api import store
     run_id = -secrets.randbelow(2**52 - 1) - 1
     result = json.loads(json.dumps(result, default=str))
-    result = {**result, "run_id": run_id, "private": True, "retention_days": 30}
-    sessions().put(f"private-run:{oid}:{run_id}", result, TTL)
+    result = {**result, "run_id": run_id, "private": True, "retention_days": store.PRIVATE_TTL_DAYS}
     # Filed under the department too: a private run for one department is not another's result.
     scope = "*" if result.get("departments") else (result.get("department") or {}).get("id", "")
-    sessions().put(alias_key(oid, name, scope), {"id": run_id}, TTL)
-    with locked(oid):
-        index = sessions().get("private-runs:" + oid) or {"ids": []}
-        index["ids"] = [run_id, *index["ids"]][:100]
-        sessions().put("private-runs:" + oid, index, TTL)
+    store.private_put(oid, run_id, result, aliases=[alias_key(oid, name, scope)])
     return result
 
 
@@ -39,8 +37,9 @@ def alias_key(oid, name, department_id=""):
 
 
 def private_latest(oid, name, department_id="", assessment_key=None):
-    ref = sessions().get(alias_key(oid, name, department_id)) or {}
-    run = private_get(oid, ref.get("id")) if ref else None
+    from api import store
+    run_id = store.private_alias(oid, alias_key(oid, name, department_id))
+    run = private_get(oid, run_id) if run_id is not None else None
     stored = (run or {}).get("departments", {}).get("assessment_key") if department_id == "*" \
         else ((run or {}).get("assessment") or {}).get("assessment_key")
     if run and assessment_key and stored != assessment_key:
@@ -49,15 +48,18 @@ def private_latest(oid, name, department_id="", assessment_key=None):
 
 
 def private_get(oid, run_id):
+    from api import store
     from core.assessment import hydrate
-    run = sessions().get(f"private-run:{oid}:{run_id}")
+    run = store.private_fetch(oid, run_id)
     return hydrate(run) if run else run
 
 
 def private_list(oid):
+    from api import store
+    from core.assessment import hydrate
     out = []
-    for run_id in (sessions().get("private-runs:" + oid) or {}).get("ids", []):
-        r = private_get(oid, run_id)
+    for run_id, r in store.private_runs_for(oid):
+        r = hydrate(r)
         if r:
             out.append({"id": run_id, "company": r["company"], "summary": r.get("summary", ""),
                 "final_score": r.get("score", {}).get("final_score", 0), "pillar": r.get("routing", {}).get("pillar", ""),
@@ -78,5 +80,6 @@ def private_assessment(oid, run_id, score, department_fit, routing=None):
         result = private_get(oid, run_id)
         if result is None: return None
         result = merge_assessment(result, score, department_fit, routing)
-        sessions().put(f"private-run:{oid}:{run_id}", result, TTL)
+        from api import store
+        store.private_put(oid, run_id, result)
         return result

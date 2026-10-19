@@ -91,6 +91,7 @@ try:
     store.cache_purge_expired()
 except Exception:
     pass
+store.private_purge_expired()
 
 
 def _get_local_df() -> "pd.DataFrame | None":

@@ -534,6 +534,29 @@ CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_oid);
 CREATE INDEX IF NOT EXISTS idx_saved_views_user ON saved_views(user_oid);
 -- latest_run_for_company scans runs on every evaluate; it is the hot path of the cache.
 CREATE INDEX IF NOT EXISTS idx_runs_company ON runs(company);
+-- ---------------- private runs: built from a reviewer's own Tracxn licence ----------------
+-- Kept apart from `runs` so nothing that lists runs (Explore, the admin views, the shared
+-- cache) can ever show one to anybody but its owner. They used to live only in the container's
+-- Redis, which keeps nothing on disk, so every redeploy wiped them. Here they ride along in the
+-- S3 copy like everything else and expire after PRIVATE_TTL_DAYS, refreshed on every update.
+-- id is the negative run_id the API has always used for a private run.
+CREATE TABLE IF NOT EXISTS private_runs (
+    id          INTEGER PRIMARY KEY,
+    user_oid    TEXT NOT NULL,
+    company     TEXT NOT NULL,
+    result_json TEXT NOT NULL,
+    created_at  TEXT NOT NULL,
+    expires_at  TEXT NOT NULL
+);
+-- Name (+ department scope) -> that reviewer's newest private run, as workspace.alias_key builds it.
+CREATE TABLE IF NOT EXISTS private_aliases (
+    user_oid   TEXT NOT NULL,
+    alias      TEXT NOT NULL,
+    run_id     INTEGER NOT NULL,
+    expires_at TEXT NOT NULL,
+    PRIMARY KEY (user_oid, alias)
+);
+CREATE INDEX IF NOT EXISTS idx_private_runs_user ON private_runs(user_oid, created_at);
 """
 
 
@@ -689,6 +712,80 @@ def cache_purge_expired() -> int:
 
 def _now() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+# ---------------------------------------------------------------------- private runs
+
+PRIVATE_TTL_DAYS = 30
+# The Redis index this replaced kept a reviewer's newest 100; the list keeps that bound.
+PRIVATE_LIST_LIMIT = 100
+
+
+def _private_expiry() -> str:
+    return (datetime.now(timezone.utc) + timedelta(days=PRIVATE_TTL_DAYS)).isoformat(timespec="seconds")
+
+
+def private_put(user_oid: str, run_id: int, result: dict, aliases: Iterable[str] = ()) -> None:
+    """Insert or replace one reviewer's private run and point its aliases at it."""
+    expires = _private_expiry()
+    with _conn() as con:
+        old = con.execute("SELECT created_at FROM private_runs WHERE id=? AND user_oid=?",
+                          (run_id, user_oid)).fetchone()
+        con.execute("INSERT OR REPLACE INTO private_runs (id, user_oid, company, result_json, "
+                    "created_at, expires_at) VALUES (?,?,?,?,?,?)",
+                    (run_id, user_oid, str(result.get("company", "")), json.dumps(result, default=str),
+                     old[0] if old else _now(), expires))
+        for alias in aliases:
+            con.execute("INSERT OR REPLACE INTO private_aliases (user_oid, alias, run_id, expires_at) "
+                        "VALUES (?,?,?,?)", (user_oid, alias, run_id, expires))
+        # An update keeps the run's names reachable for as long as the run itself.
+        con.execute("UPDATE private_aliases SET expires_at=? WHERE user_oid=? AND run_id=?",
+                    (expires, user_oid, run_id))
+    _upload_to_s3()
+
+
+def private_fetch(user_oid: str, run_id) -> dict | None:
+    """The run, only if it is this reviewer's and has not expired."""
+    try:
+        run_id = int(run_id)
+    except (TypeError, ValueError):
+        return None
+    with _conn() as con:
+        row = con.execute("SELECT result_json FROM private_runs WHERE id=? AND user_oid=? AND expires_at>?",
+                          (run_id, user_oid, _now())).fetchone()
+    return json.loads(row[0]) if row else None
+
+
+def private_alias(user_oid: str, alias: str) -> int | None:
+    with _conn() as con:
+        row = con.execute("SELECT run_id FROM private_aliases WHERE user_oid=? AND alias=? AND expires_at>?",
+                          (user_oid, alias, _now())).fetchone()
+    return row[0] if row else None
+
+
+def private_runs_for(user_oid: str, limit: int = PRIVATE_LIST_LIMIT) -> list[tuple[int, dict]]:
+    """(run_id, result) newest first. Ordered by rowid as well, because two runs saved within the
+    same second share a created_at and the newer must still come first."""
+    with _conn() as con:
+        rows = con.execute("SELECT id, result_json FROM private_runs WHERE user_oid=? AND expires_at>? "
+                           "ORDER BY created_at DESC, rowid DESC LIMIT ?",
+                           (user_oid, _now(), limit)).fetchall()
+    return [(r[0], json.loads(r[1])) for r in rows]
+
+
+def private_purge_expired() -> int:
+    """Delete private runs past their 30 days. Uploads only when something was removed."""
+    try:
+        with _conn() as con:
+            now = _now()
+            removed = con.execute("DELETE FROM private_runs WHERE expires_at<=?", (now,)).rowcount or 0
+            con.execute("DELETE FROM private_aliases WHERE expires_at<=?", (now,))
+        if removed:
+            _upload_to_s3()
+        return int(removed)
+    except Exception:
+        log.warning("[store] could not purge expired private runs", exc_info=True)
+        return 0
 
 
 def _upsert_company(con: sqlite3.Connection, result: dict, run_id: int) -> int:
@@ -1137,14 +1234,27 @@ def list_companies() -> list[dict]:
     return out
 
 
-def list_runs(limit: int = 100) -> list[dict]:
+def list_runs(limit: int = 100, companies: Iterable[str] | None = None) -> list[dict]:
     """Summary rows enriched with explore-grid columns parsed from the stored result JSON
-    (fine at this scale; switch to real columns if runs grow past a few thousand)."""
+    (fine at this scale; switch to real columns if runs grow past a few thousand).
+
+    `companies` narrows to those names (case-insensitive) before the limit applies, so a
+    company's runs are found however many newer runs other companies have."""
+    where, params = "", []
+    if companies is not None:
+        names = sorted({str(c).lower() for c in companies})
+        if not names:
+            return []
+        # py_lower, not LOWER(): SQLite's folds ASCII only, so "Ärzte GmbH" would never match the
+        # Python-lowered name it is compared with.
+        where = f"WHERE py_lower(company) IN ({','.join('?' * len(names))}) "
+        params = names
     with _conn() as con:
+        con.create_function("py_lower", 1, lambda v: str(v or "").lower(), deterministic=True)
         rows = con.execute(
             "SELECT id, company, pillar, secondary, final_score, sfs, sfs_line, engine, created_at, "
-            "summary, parent_group, result_json FROM runs ORDER BY id DESC LIMIT ?",
-            (limit,)).fetchall()
+            f"summary, parent_group, result_json FROM runs {where}ORDER BY id DESC LIMIT ?",
+            (*params, limit)).fetchall()
         overridden = {r[0] for r in con.execute("SELECT DISTINCT run_id FROM overrides").fetchall()}
     out = []
     for r in rows:
@@ -1422,7 +1532,9 @@ def list_user_runs(user_oid: str, limit: int = 200) -> list[dict]:
     # list_runs is per-RUN and a re-evaluated company has several; this list is per-company, so
     # take the first (newest — list_runs is id DESC) and drop the rest. History stays in the DB
     # and is still reachable from the profile.
-    for item in list_runs(limit=max(limit * 5, 500)):
+    # Narrowed to this reviewer's companies: the newest N runs across everyone used to be the
+    # pool, so once the team had saved enough, a reviewer's older evaluations fell off their list.
+    for item in list_runs(limit=max(limit * 5, 500), companies=order):
         k = str(item.get("company", "")).lower()
         # One row per company AND department: a startup assessed for two departments is two
         # results, and the newer must not hide the older.

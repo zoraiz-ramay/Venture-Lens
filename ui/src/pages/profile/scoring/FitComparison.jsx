@@ -8,11 +8,6 @@ import SiemensContacts from "./SiemensContacts.jsx";
 import { HeatStrip, RingGauge } from "../../../components/charts.jsx";
 import { CRITERION_QUESTIONS, PILLAR_ORDER, criterionNotes, pillarRows, scaleHelp } from "./presentation.js";
 
-const SHORT = { tool_fit: "Tool", benefit_fit: "Benefit", actionability: "Action", capability_fit: "Capability",
-  need_fit: "Need", industry_topic_fit: "Fit", market_signals: "Market", offering: "Offering",
-  // Connect's criteria before rubric v5 (v2-v4: gap and value; v1: industry and topic), for stored runs.
-  ecosystem_gap: "Gap", ecosystem_value: "Ecosystem",
-  industry_fit: "Industry", topic_fit: "Topic" };
 const ROLE_PILL = { Recommended: "pill-ok", Alternative: "pill-ok", Review: "pill-warn" };
 const cellId = (pillar, id) => `fit-cell-${pillar}-${id}`;
 const CATALOG_LABEL = { Empower: "Siemens tools", Connect: "Xcelerator catalog entries", Collaborate: "department needs" };
@@ -25,13 +20,14 @@ const CATALOG_LABEL = { Empower: "Siemens tools", Connect: "Xcelerator catalog e
    carry), and each criterion cell opens that criterion's detail. Selecting a route explores it;
    the recommendation above does not change. */
 function RouteCard({ r, pillar, selected, onSelect, onKey, openId, onCell }) {
-  const cells = r.state === "assessed" ? (pillar.criteria || []).map((c) => ({ ...c, short: SHORT[c.id] })) : [];
+  const cells = r.state === "assessed" ? pillar.criteria || [] : [];
   return (
     <div className={`route-card${selected ? " on" : ""}`}>
       <button id={`fit-choice-${r.name}`} type="button" className="route-card-head"
         aria-pressed={selected} aria-controls="fit-opportunity" onClick={onSelect} onKeyDown={onKey}
         aria-label={`${r.name}: ${r.value != null ? `${r.value} out of 100, ${r.role}` : r.role}${r.provisional ? ", provisional" : ""}`}>
-        <RingGauge value={r.value} size={60} stroke={7} label={`${r.name} ${r.value ?? "not assessed"}`} />
+        <RingGauge value={r.value} size={64} stroke={6} sub={r.value != null ? "of 100" : undefined}
+          label={`${r.name} ${r.value ?? "not assessed"}`} />
         <span className="route-card-title"><strong>{r.name}</strong>
           <span className={`pill ${ROLE_PILL[r.role] || "pill-neutral"}`}>{r.role}{r.provisional ? " · provisional" : ""}</span></span>
       </button>

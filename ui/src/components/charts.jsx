@@ -120,19 +120,27 @@ export function BandScale({ edges, min, max, value, log = false, active, color =
 /** One cell per criterion, shaded by level, each a disclosure button for that criterion's detail.
     Pressing an open cell closes it and pressing another switches to it, so criteria are read one
     at a time. `idPrefix` names each cell so a detail panel can point back at the one it belongs to. */
+/* A 0–3 level as a reader says it. The segments carry the level and the word says it, so neither
+   colour nor a bare digit has to be decoded; the exact n/3 lives in Scoring method. */
+const LEVEL_WORD = ["None", "Weak", "Partial", "Strong"];
+
 export function HeatStrip({ cells, max = 3, name, openId = null, onToggle, idPrefix, controls }) {
   return (
-    <span className="heat-strip" role="group" aria-label={`${name} criteria`}>
+    <span className="crit-strip" role="group" aria-label={`${name} criteria`}>
       {cells.map((c) => {
         const open = openId === c.id;
+        const level = clamp(c.score, 0, max);
         return (
           // A criterion shown for what it says but not added up (a crowded Connect) is drawn faded.
-          <button key={c.id} id={`${idPrefix}-${c.id}`} type="button"
-            className={`heat-item${open ? " open" : ""}${c.counted === false ? " uncounted" : ""}`}
+          <button key={c.id} id={`${idPrefix}-${c.id}`} type="button" title={c.anchor}
+            className={`crit-row l${level}${open ? " open" : ""}${c.counted === false ? " uncounted" : ""}`}
             aria-expanded={open} aria-controls={open ? controls : undefined} onClick={() => onToggle(c.id)}
             aria-label={`${c.label}: ${c.score} of ${max}, ${c.anchor}${c.counted === false ? ", not counted" : ""}`}>
-            <span className={`heat-cell l${clamp(c.score, 0, max)}`}>{c.score}</span>
-            <span className="heat-label">{c.short || c.label}</span>
+            <span className="crit-row-label">{c.label}</span>
+            <span className="crit-row-meter" aria-hidden="true">
+              {Array.from({ length: max }, (_, i) => <span key={i} className={i < level ? "on" : ""} />)}
+            </span>
+            <span className="crit-row-word">{c.counted === false ? "Not counted" : LEVEL_WORD[level] ?? level}</span>
           </button>
         );
       })}

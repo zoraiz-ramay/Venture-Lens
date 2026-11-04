@@ -1,5 +1,6 @@
 import React from "react";
-import EvidenceList from "./EvidenceList.jsx";
+import { EvidenceSnippets } from "./EvidenceList.jsx";
+import { ExtLink } from "../../../components/widgets.jsx";
 import { Sources } from "./TractionLookup.jsx";
 import ConfirmedTag from "../../../components/ConfirmedTag.jsx";
 import { personResolver } from "../people.js";
@@ -21,7 +22,9 @@ import { personResolver } from "../people.js";
    one line that opens the earlier one, instead of repeating the cards. Before this, Strategic
    network repeated External validation's programmes and investors, and Domain expertise repeated
    the founder cards: four boxes, two lists. A later criterion's own quotes about a person (their
-   background) stay visible, without the card.
+   background) stay visible, without the card: one row per person, named, with what was cited as
+   short chips and its source (`expertise`). They used to be unnamed quote blocks, so Domain
+   expertise read as "PhD; chemist" with no way to tell whose PhD it was.
 
    A photo is shown only when the research recorded one; no image is looked up by name, because a
    name search returns a namesake's face as readily as the founder's. */
@@ -151,6 +154,7 @@ export function layout(criteria, dp) {
     const { entities, rest } = resolveEvidence(criterion.evidence, dp);
     const groups = [];
     const shared = [];
+    const expertise = [];
     const quotes = [...rest];
     for (const [kind, label] of GROUP) {
       if (!entities[kind]?.length) continue;
@@ -162,14 +166,15 @@ export function layout(criteria, dp) {
           owner.set(key, criterion);
           items.push(entry);
         } else if (prev !== criterion && entry.cited) {
-          shared.push({ kind, owner: prev });
           // What this criterion says about the person (a background, a role) is its own evidence.
-          if (PEOPLE.includes(kind)) quotes.push(...entry.evidence.filter((e) => !/\.name$/.test(e.source)));
+          const own = PEOPLE.includes(kind) ? entry.evidence.filter((e) => !/\.name$/.test(e.source)) : [];
+          if (own.length) expertise.push({ kind, item: entry.item, owner: prev, evidence: own });
+          else shared.push({ kind, owner: prev });
         }
       }
       if (items.length) groups.push({ kind, label, items });
     }
-    return { criterion, groups, shared, quotes };
+    return { criterion, groups, shared, expertise, quotes };
   });
 }
 
@@ -198,6 +203,38 @@ function Shared({ shared, onOpen }) {
   ));
 }
 
+const host = (u) => { try { return new URL(u).hostname.replace(/^www\./, ""); } catch { return u; } };
+
+/* People an earlier criterion already shows as cards, by what this criterion cited about them. */
+function Expertise({ people, onOpen }) {
+  const owners = [...new Set(people.map((p) => p.owner))];
+  return (
+    <div className="team-evidence-group">
+      <h5>The team's background</h5>
+      <ul className="expertise-list" aria-label="The team's background">
+        {people.map(({ kind, item, evidence }) => {
+          const name = item.name || item.role || "Unnamed";
+          const chips = [...new Set(evidence.flatMap((e) => facts(e.quote)))];
+          const urls = [...new Set(evidence.map((e) => e.url).filter((u) => /^https?:/.test(u || "")))];
+          return (
+            <li key={`${kind}-${name}`} className="expertise-row">
+              <Avatar name={name} item={item} />
+              <span className="expertise-who"><strong>{name}</strong>{item.role && <span className="person-role">{item.role}</span>}</span>
+              <ul className="expertise-chips" aria-label={`${name}: cited background`}>
+                {chips.map((c) => <li key={c} title={c}>{c}</li>)}</ul>
+              {urls.length > 0 && <span className="expertise-src">{urls.map((u) => <ExtLink key={u} href={u}>{host(u)}</ExtLink>)}</span>}
+            </li>
+          );
+        })}
+      </ul>
+      {owners.map((o) => (
+        <p key={o.id} className="team-shared muted">Full profiles under{" "}
+          {onOpen ? <button type="button" className="link-btn" onClick={() => onOpen(o.id)}>{o.label}</button> : o.label}.</p>
+      ))}
+    </div>
+  );
+}
+
 /** A one-line preview for a criterion's box: the people as initials, or the first organisations
     by name, "+N" for the rest, and only names no earlier box already shows. Decorative in the box;
     the box's own label carries the score. */
@@ -223,10 +260,13 @@ export function EvidencePreview({ criterion, res, criteria }) {
 
 export default function TeamEvidence({ criterion, res, criteria, onOpen }) {
   const dp = res?.deep_profile || {};
-  const { groups, shared, quotes } = viewOf(criterion, res, criteria);
-  if (!groups.length && !shared.length) return <><h5>Startup evidence</h5><EvidenceList items={criterion.evidence} audit={false} /></>;
+  const { groups, shared, expertise, quotes } = viewOf(criterion, res, criteria);
+  if (!groups.length && !shared.length && !expertise.length) {
+    return <><h5>Startup evidence</h5><EvidenceSnippets items={criterion.evidence} /></>;
+  }
   return (
     <>
+      {expertise.length > 0 && <Expertise people={expertise} onOpen={onOpen} />}
       {shared.length > 0 && <Shared shared={shared} onOpen={onOpen} />}
       {groups.map(({ kind, label, items }) => {
         const people = PEOPLE.includes(kind);
@@ -243,7 +283,8 @@ export default function TeamEvidence({ criterion, res, criteria, onOpen }) {
           </div>
         );
       })}
-      {quotes.length > 0 && <><h5>{groups.length ? "Other evidence" : "Startup evidence"}</h5><EvidenceList items={quotes} audit={false} /></>}
+      {quotes.length > 0 && <><h5>{groups.length || expertise.length ? "Other evidence" : "Startup evidence"}</h5>
+        <EvidenceSnippets items={quotes} /></>}
     </>
   );
 }

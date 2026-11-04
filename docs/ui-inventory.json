@@ -132,6 +132,28 @@
       ]
     },
     {
+      "method": "solveNarrow",
+      "args": [
+        "jobId",
+        "{ text",
+        "filters } = {}"
+      ]
+    },
+    {
+      "method": "solveDetails",
+      "args": [
+        "jobId",
+        "id"
+      ]
+    },
+    {
+      "method": "solveVerify",
+      "args": [
+        "jobId",
+        "ids = []"
+      ]
+    },
+    {
       "method": "myRuns",
       "args": []
     },
@@ -215,6 +237,18 @@
     {
       "method": "challenges",
       "args": []
+    },
+    {
+      "method": "databases",
+      "args": []
+    },
+    {
+      "method": "database",
+      "args": [
+        "id",
+        "q = \"\"",
+        "offset = 0"
+      ]
     },
     {
       "method": "runBusinessFlow",
@@ -301,10 +335,23 @@
     "--flow-offer",
     "--flow-problem",
     "--fs-body",
+    "--fs-hero",
     "--fs-meta",
     "--fs-section",
     "--fs-table",
     "--fs-title",
+    "--hex-c",
+    "--hex-gap",
+    "--hex-h",
+    "--hex-size",
+    "--kind-capability",
+    "--kind-dept",
+    "--kind-industry",
+    "--kind-need",
+    "--kind-technology",
+    "--kind-tool",
+    "--kind-topic",
+    "--kind-usecase",
     "--pillar-collaborate",
     "--pillar-collaborate-bg",
     "--pillar-connect",
@@ -345,6 +392,12 @@
     "--theme-color-weak-text",
     "--theme-nav-item-primary--background--selected",
     "--topbar-h",
+    "--viz-bar",
+    "--viz-level-1",
+    "--viz-level-2",
+    "--viz-level-3",
+    "--viz-level-4",
+    "--viz-level-5",
     "--warning",
     "--warning-soft"
   ],
@@ -431,7 +484,7 @@
     },
     {
       "path": "ui/src/components/charts.jsx",
-      "lines": 142,
+      "lines": 150,
       "exports": [
         "BandScale",
         "HeatStrip",
@@ -445,8 +498,10 @@
         "band-scale",
         "band-ticks",
         "band-track",
-        "heat-label",
-        "heat-strip",
+        "crit-row-label",
+        "crit-row-meter",
+        "crit-row-word",
+        "crit-strip",
         "radar-chart",
         "ring-gauge",
         "ring-sub",
@@ -740,8 +795,56 @@
       ]
     },
     {
+      "path": "ui/src/pages/DatabaseCatalog.jsx",
+      "lines": 133,
+      "exports": [
+        "DatabaseCatalog"
+      ],
+      "css_classes": [
+        "crumb",
+        "db-about",
+        "db-cell",
+        "db-col-src",
+        "db-desc",
+        "db-more",
+        "db-name",
+        "db-search",
+        "db-shell",
+        "db-table",
+        "dtable",
+        "empty",
+        "grid-shell",
+        "muted",
+        "skel",
+        "skel-row",
+        "sr-only",
+        "sticky-col",
+        "tool-btn"
+      ]
+    },
+    {
+      "path": "ui/src/pages/DatabaseCatalog.test.jsx",
+      "lines": 119,
+      "exports": [],
+      "css_classes": []
+    },
+    {
+      "path": "ui/src/pages/DatabaseTabs.jsx",
+      "lines": 46,
+      "exports": [
+        "DatabaseTabs"
+      ],
+      "css_classes": [
+        "db-count",
+        "db-live",
+        "db-nav",
+        "db-tabs",
+        "db-tabs-loading"
+      ]
+    },
+    {
       "path": "ui/src/pages/Explore.jsx",
-      "lines": 329,
+      "lines": 336,
       "exports": [
         "Explore"
       ],
@@ -768,7 +871,7 @@
     },
     {
       "path": "ui/src/pages/Explore.test.jsx",
-      "lines": 241,
+      "lines": 242,
       "exports": [],
       "css_classes": []
     },
@@ -829,6 +932,25 @@
       ]
     },
     {
+      "path": "ui/src/pages/profile/MarketSignalCards.jsx",
+      "lines": 54,
+      "exports": [
+        "Figures",
+        "MarketSignalCards",
+        "isUrl",
+        "splitSignal"
+      ],
+      "css_classes": [
+        "mk-empty",
+        "mk-fig",
+        "mk-k",
+        "mk-sig-body",
+        "mk-sig-icon",
+        "mk-sig-text",
+        "mk-sigs"
+      ]
+    },
+    {
       "path": "ui/src/pages/profile/MarketSignals.jsx",
       "lines": 125,
       "exports": [
@@ -863,24 +985,42 @@
     },
     {
       "path": "ui/src/pages/profile/MarketTab.jsx",
-      "lines": 154,
+      "lines": 217,
       "exports": [
         "MarketTab"
       ],
       "css_classes": [
-        "badge",
         "big",
         "empty",
-        "k",
-        "list-main",
-        "list-row",
-        "metric",
-        "metric-row",
-        "muted",
-        "reason",
-        "risk",
-        "v"
+        "mk-bands",
+        "mk-card",
+        "mk-card-body",
+        "mk-cards",
+        "mk-chips",
+        "mk-count",
+        "mk-empty",
+        "mk-facts",
+        "mk-k",
+        "mk-lede",
+        "mk-meta",
+        "mk-niche",
+        "mk-note",
+        "mk-s",
+        "mk-source",
+        "mk-src",
+        "mk-sub",
+        "mk-tiles",
+        "mk-v",
+        "mk-verdict",
+        "mk-why",
+        "org-mark"
       ]
+    },
+    {
+      "path": "ui/src/pages/profile/MarketTab.test.jsx",
+      "lines": 102,
+      "exports": [],
+      "css_classes": []
     },
     {
       "path": "ui/src/pages/profile/OverviewTab.jsx",
@@ -1028,19 +1168,26 @@
     },
     {
       "path": "ui/src/pages/profile/scoring/EvidenceList.jsx",
-      "lines": 26,
+      "lines": 56,
       "exports": [
-        "EvidenceList"
+        "EvidenceList",
+        "EvidenceSnippets"
       ],
       "css_classes": [
         "evidence-audit",
         "evidence-list",
-        "muted"
+        "kind-tag",
+        "link-btn",
+        "muted",
+        "snippet",
+        "snippet-meta",
+        "snippet-more",
+        "snippets"
       ]
     },
     {
       "path": "ui/src/pages/profile/scoring/FitComparison.jsx",
-      "lines": 111,
+      "lines": 107,
       "exports": [
         "FitComparison"
       ],
@@ -1086,6 +1233,39 @@
       ]
     },
     {
+      "path": "ui/src/pages/profile/scoring/Honeycomb.jsx",
+      "lines": 136,
+      "exports": [
+        "KIND_LABEL",
+        "MatchPanel",
+        "kindOf",
+        "shortLabel"
+      ],
+      "css_classes": [
+        "eyebrow",
+        "hex",
+        "hex-body",
+        "hex-gap",
+        "hex-kind",
+        "hex-label",
+        "hex-legend",
+        "hex-sources",
+        "hex-sources-kind",
+        "hex-sources-link",
+        "hex-sources-meta",
+        "hex-sources-quote",
+        "hex-swatch",
+        "hexgrid",
+        "hexrow",
+        "match-panel-head",
+        "muted",
+        "opp-empty",
+        "opp-hint",
+        "pv-side-title",
+        "sr-only"
+      ]
+    },
+    {
       "path": "ui/src/pages/profile/scoring/MarketScorePanel.jsx",
       "lines": 77,
       "exports": [
@@ -1105,44 +1285,52 @@
     },
     {
       "path": "ui/src/pages/profile/scoring/OpportunityDetail.jsx",
-      "lines": 173,
+      "lines": 248,
       "exports": [
         "OpportunityDetail",
         "RecommendedTools"
       ],
       "css_classes": [
-        "connect-case",
         "connect-case-points",
-        "connect-case-summary",
+        "connect-case-tone",
         "eyebrow",
-        "fit-next",
-        "kind-tag",
+        "link-btn",
         "muted",
-        "opp",
-        "opp-connector",
+        "next-step-box",
         "opp-empty",
-        "opp-head",
-        "opp-hint",
-        "opp-item",
-        "opp-item-detail",
-        "opp-item-text",
-        "opp-item-top",
-        "opp-items",
-        "opp-node",
-        "opp-node-head",
-        "opp-node-icon",
         "opp-other",
-        "opp-score",
         "opp-skeleton",
-        "opp-statement",
-        "opp-step",
+        "pv-body",
+        "pv-case-facts",
+        "pv-chip",
+        "pv-chips",
+        "pv-crit-flag",
+        "pv-crit-label",
+        "pv-crit-level",
+        "pv-crit-open",
+        "pv-crit-reason",
+        "pv-criteria",
+        "pv-head",
+        "pv-link",
+        "pv-match",
+        "pv-score",
+        "pv-score-num",
+        "pv-score-slots",
+        "pv-section",
+        "pv-section-title",
+        "pv-verdict",
+        "pv-verdict-case",
+        "pv-verdict-lead",
+        "pv-verdict-rest",
         "ranked",
         "sr-only",
+        "strength-meter",
+        "three",
         "tool-card",
+        "tool-card-division",
         "tool-card-head",
         "tool-cards",
         "tool-rank",
-        "tool-verified",
         "unassessed",
         "verdict"
       ]
@@ -1292,7 +1480,7 @@
     },
     {
       "path": "ui/src/pages/profile/scoring/SiemensFit.test.jsx",
-      "lines": 363,
+      "lines": 420,
       "exports": [],
       "css_classes": []
     },
@@ -1340,7 +1528,7 @@
     },
     {
       "path": "ui/src/pages/profile/scoring/TeamEvidence.jsx",
-      "lines": 250,
+      "lines": 291,
       "exports": [
         "EvidencePreview",
         "TeamEvidence",
@@ -1351,6 +1539,11 @@
       "css_classes": [
         "cited",
         "claimed",
+        "expertise-chips",
+        "expertise-list",
+        "expertise-row",
+        "expertise-src",
+        "expertise-who",
         "kind-tag",
         "link-btn",
         "muted",
@@ -1375,7 +1568,7 @@
     },
     {
       "path": "ui/src/pages/profile/scoring/TeamEvidence.test.jsx",
-      "lines": 146,
+      "lines": 165,
       "exports": [],
       "css_classes": []
     },
@@ -1512,7 +1705,7 @@
     },
     {
       "path": "ui/src/pages/profile/TeamSection.jsx",
-      "lines": 90,
+      "lines": 102,
       "exports": [
         "TeamSection"
       ],
@@ -1528,7 +1721,7 @@
     },
     {
       "path": "ui/src/pages/profile/TeamSection.test.jsx",
-      "lines": 41,
+      "lines": 52,
       "exports": [],
       "css_classes": []
     },
@@ -1669,6 +1862,63 @@
       "css_classes": []
     },
     {
+      "path": "ui/src/pages/solve/AgentTrace.jsx",
+      "lines": 78,
+      "exports": [
+        "AgentTrace"
+      ],
+      "css_classes": [
+        "sr-only",
+        "viz-step-ms",
+        "viz-step-role",
+        "viz-step-sum",
+        "viz-trace"
+      ]
+    },
+    {
+      "path": "ui/src/pages/solve/AnswerFlow.test.jsx",
+      "lines": 134,
+      "exports": [],
+      "css_classes": []
+    },
+    {
+      "path": "ui/src/pages/solve/AnswerReport.jsx",
+      "lines": 90,
+      "exports": [
+        "AnswerReport"
+      ],
+      "css_classes": [
+        "muted",
+        "solve-empty",
+        "solve-note",
+        "viz-card",
+        "viz-filter",
+        "viz-grid",
+        "viz-narrative",
+        "viz-report",
+        "viz-section",
+        "viz-section-head",
+        "viz-skel-line",
+        "viz-skeleton"
+      ]
+    },
+    {
+      "path": "ui/src/pages/solve/AnswerReport.test.jsx",
+      "lines": 138,
+      "exports": [],
+      "css_classes": []
+    },
+    {
+      "path": "ui/src/pages/solve/answerTestKit.jsx",
+      "lines": 32,
+      "exports": [
+        "ixButton",
+        "mount",
+        "respondWith"
+      ],
+      "css_classes": []
+    },
+    {
       "path": "ui/src/pages/solve/CandidateList.jsx",
       "lines": 82,
       "exports": [
@@ -1694,6 +1944,20 @@
         "solve-row-head",
         "solve-row-main",
         "solve-source"
+      ]
+    },
+    {
+      "path": "ui/src/pages/solve/ChartCard.jsx",
+      "lines": 16,
+      "exports": [
+        "ChartCard"
+      ],
+      "css_classes": [
+        "muted",
+        "sr-only",
+        "viz-card",
+        "viz-card-title",
+        "viz-note"
       ]
     },
     {
@@ -1733,8 +1997,49 @@
       ]
     },
     {
+      "path": "ui/src/pages/solve/LookupAnswer.jsx",
+      "lines": 23,
+      "exports": [
+        "LookupAnswer"
+      ],
+      "css_classes": [
+        "muted",
+        "solve-ask-thread",
+        "solve-empty",
+        "solve-group"
+      ]
+    },
+    {
+      "path": "ui/src/pages/solve/MarketReport.jsx",
+      "lines": 80,
+      "exports": [
+        "MarketReport"
+      ],
+      "css_classes": [
+        "muted",
+        "solve-empty",
+        "viz-section",
+        "viz-section-head",
+        "viz-toolbar"
+      ]
+    },
+    {
+      "path": "ui/src/pages/solve/NarrowBox.jsx",
+      "lines": 39,
+      "exports": [
+        "NarrowBox"
+      ],
+      "css_classes": [
+        "input",
+        "muted",
+        "solve-ask",
+        "solve-ask-form",
+        "solve-refined"
+      ]
+    },
+    {
       "path": "ui/src/pages/solve/ProblemInput.jsx",
-      "lines": 46,
+      "lines": 50,
       "exports": [
         "ProblemInput"
       ],
@@ -1743,6 +2048,55 @@
         "solve-examples",
         "solve-start",
         "solve-start-submit"
+      ]
+    },
+    {
+      "path": "ui/src/pages/solve/QuestionBar.jsx",
+      "lines": 77,
+      "exports": [
+        "QuestionBar",
+        "understood"
+      ],
+      "css_classes": [
+        "muted",
+        "solve-ai",
+        "solve-qbar",
+        "solve-qbar-choice",
+        "solve-qbar-label",
+        "solve-qbar-question",
+        "solve-qbar-read",
+        "sr-only"
+      ]
+    },
+    {
+      "path": "ui/src/pages/solve/ResultTable.jsx",
+      "lines": 170,
+      "exports": [
+        "RelTags",
+        "ResultTable"
+      ],
+      "css_classes": [
+        "input",
+        "muted",
+        "solve-cell-empty",
+        "solve-pick",
+        "sr-only",
+        "viz-cell-actions",
+        "viz-cell-name",
+        "viz-col-pick",
+        "viz-col-quote",
+        "viz-detail-msg",
+        "viz-key",
+        "viz-member",
+        "viz-more",
+        "viz-rel",
+        "viz-rel-level",
+        "viz-rels",
+        "viz-sort",
+        "viz-sort-mobile",
+        "viz-src",
+        "viz-table",
+        "viz-table-wrap"
       ]
     },
     {
@@ -1764,7 +2118,7 @@
     },
     {
       "path": "ui/src/pages/solve/SolvePage.jsx",
-      "lines": 121,
+      "lines": 138,
       "exports": [
         "SolvePage"
       ],
@@ -1780,9 +2134,73 @@
     },
     {
       "path": "ui/src/pages/solve/SolvePage.test.jsx",
-      "lines": 172,
+      "lines": 169,
       "exports": [],
       "css_classes": []
+    },
+    {
+      "path": "ui/src/pages/solve/StackedChart.jsx",
+      "lines": 61,
+      "exports": [
+        "StackedChart"
+      ],
+      "css_classes": [
+        "viz-bar-value",
+        "viz-key",
+        "viz-legend",
+        "viz-stack-bar",
+        "viz-stack-row",
+        "viz-stack-track"
+      ]
+    },
+    {
+      "path": "ui/src/pages/solve/StatCard.jsx",
+      "lines": 73,
+      "exports": [
+        "StatCard"
+      ],
+      "css_classes": [
+        "muted",
+        "solve-stat-hint",
+        "solve-stat-parts",
+        "viz-card",
+        "viz-card-title",
+        "viz-hero",
+        "viz-hero-unit",
+        "viz-hero-value",
+        "viz-key",
+        "viz-legend",
+        "viz-secondary",
+        "viz-secondary-label",
+        "viz-secondary-value",
+        "viz-split",
+        "viz-stat",
+        "viz-stat-main",
+        "viz-stat-side"
+      ]
+    },
+    {
+      "path": "ui/src/pages/solve/ViewCharts.jsx",
+      "lines": 132,
+      "exports": [
+        "ViewCharts"
+      ],
+      "css_classes": [
+        "muted",
+        "static",
+        "viz-bar-fill",
+        "viz-bar-label",
+        "viz-bar-row",
+        "viz-bar-track",
+        "viz-bar-value",
+        "viz-bars",
+        "viz-col-fill",
+        "viz-col-label",
+        "viz-col-plot",
+        "viz-col-value",
+        "viz-grid",
+        "viz-ratio"
+      ]
     },
     {
       "path": "ui/src/research.jsx",
@@ -1807,9 +2225,9 @@
   ],
   "totals": {
     "routes": 9,
-    "api_methods": 41,
-    "design_tokens": 70,
-    "jsx_files": 101,
-    "jsx_lines": 10795
+    "api_methods": 46,
+    "design_tokens": 89,
+    "jsx_files": 121,
+    "jsx_lines": 12866
   }
 }

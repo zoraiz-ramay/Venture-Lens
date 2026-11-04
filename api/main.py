@@ -166,6 +166,8 @@ from api.interests import router as interests_router
 app.include_router(interests_router)
 from api.assessments import router as assessments_router
 app.include_router(assessments_router)
+from api.databases import router as databases_router
+app.include_router(databases_router)
 
 
 class EvaluateBody(BaseModel):

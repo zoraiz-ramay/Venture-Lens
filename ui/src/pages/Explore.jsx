@@ -10,6 +10,8 @@ import { departmentScore } from "../scoring/department.js";
 import DepartmentPicker from "../components/DepartmentPicker.jsx";
 import { COLUMNS, DEFAULT_COLS, SORTABLE } from "./exploreColumns.jsx";
 import ColumnDrawer from "./ColumnDrawer.jsx";
+import DatabaseCatalog from "./DatabaseCatalog.jsx";
+import DatabaseTabs from "./DatabaseTabs.jsx";
 
 // MIG-12: the one category this filter row ever offered is the pillar, so it maps onto
 // IxCategoryFilter's single-category-hash shape (components.md) with one entry. Free text still
@@ -168,6 +170,10 @@ export default function Explore() {
     appliedRef.current = name; setParam("view", name); setDrawer(false);
   };
 
+  // The reference catalogs share this route: `?db=` picks one, and no `db` is the companies grid.
+  const db = params.get("db");
+  if (db) return <DatabaseCatalog key={db} id={db} />;
+
   return (
     <div>
       <div className="crumb">Workspace &gt; Database</div>
@@ -184,6 +190,7 @@ export default function Explore() {
           </span>
         )}
       </IxContentHeader>
+      <DatabaseTabs />
 
       {stats && (
         <div className="stats-strip">

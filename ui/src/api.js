@@ -201,6 +201,9 @@ export const api = {
     request(`/api/my/views/${encodeURIComponent(name)}`, { method: "DELETE" }),
   deleteRun: (id) => request(`/api/runs/${encodeURIComponent(id)}`, { method: "DELETE" }),
   challenges: () => request("/api/challenges"),
+  databases: () => request("/api/databases"),
+  database: (id, q = "", offset = 0) =>
+    request(`/api/databases/${encodeURIComponent(id)}?q=${encodeURIComponent(q)}&offset=${offset}`),
   // "How this startup works": five plain, cited sentences, written once per run and cached.
   runBusinessFlow: (runId) => pollLookup(`/api/runs/${encodeURIComponent(runId)}/business-flow`),
   // Lookups on request, Tracxn first, then web search: kind is "funding" (rounds and investor

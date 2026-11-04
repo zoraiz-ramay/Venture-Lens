@@ -1344,6 +1344,34 @@ def latest_run_for_company(company: str) -> dict | None:
     return res
 
 
+def runs_signature() -> tuple:
+    """(newest run id, company count): changes exactly when latest_company_runs would."""
+    with _conn() as con:
+        return tuple(con.execute("SELECT MAX(id), COUNT(*) FROM companies").fetchone() or (None, 0)) + (
+            con.execute("SELECT MAX(id) FROM runs").fetchone()[0],)
+
+
+def latest_company_runs() -> list[dict]:
+    """Every company's newest shared evaluation, raw (not hydrated), with ``run_id`` set.
+
+    Solve a Problem's question engine (core/ask.py) reads these as Siemens' own records. Raw on
+    purpose: hydrating recomputes each assessment, and the engine reads only the research. Private
+    (Tracxn-licensed) runs live in another table and are never part of a shared answer.
+    """
+    with _conn() as con:
+        rows = con.execute("SELECT r.id, r.created_at, r.result_json FROM companies c "
+                           "JOIN runs r ON r.id = c.latest_run_id").fetchall()
+    out = []
+    for run_id, created_at, raw in rows:
+        try:
+            result = json.loads(raw)
+        except (TypeError, ValueError):
+            continue
+        if isinstance(result, dict):
+            out.append({**result, "run_id": run_id, "run_created_at": created_at})
+    return out
+
+
 def run_ref_for(name: str) -> dict | None:
     """The newest stored evaluation of ``name`` as {run_id, created_at, profile}, or None.
 

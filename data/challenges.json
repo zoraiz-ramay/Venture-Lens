@@ -156,5 +156,65 @@
     "status": "pending",
     "reviewer": "",
     "created_at": "2026-09-08T11:04:30+00:00"
+  },
+  {
+    "problem": "How many startups solve problems related to quantum energy",
+    "keywords": [
+      "quantum energy startups",
+      "quantum battery technology",
+      "quantum energy storage",
+      "quantum energy harvesting",
+      "quantum materials startups",
+      "quantum power generation"
+    ],
+    "asked_by": "",
+    "status": "pending",
+    "reviewer": "",
+    "created_at": "2026-10-26T16:42:50+00:00"
+  },
+  {
+    "problem": "Find me startups that are siemens ag customers and are in field of quantum",
+    "keywords": [
+      "quantum computing startups",
+      "quantum sensing startups",
+      "quantum communications startups",
+      "quantum software companies",
+      "quantum technology startups",
+      "quantum hardware companies"
+    ],
+    "asked_by": "",
+    "status": "pending",
+    "reviewer": "",
+    "created_at": "2026-10-26T16:43:36+00:00"
+  },
+  {
+    "problem": "How many startups work in quantum?",
+    "keywords": [
+      "quantum startups",
+      "quantum computing companies",
+      "quantum technology startups",
+      "quantum software companies",
+      "quantum hardware startups",
+      "quantum sensing startups"
+    ],
+    "asked_by": "",
+    "status": "pending",
+    "reviewer": "",
+    "created_at": "2026-10-26T23:10:56+00:00"
+  },
+  {
+    "problem": "Quantum startups that work with Siemens",
+    "keywords": [
+      "quantum computing startups",
+      "quantum sensing companies",
+      "quantum software platforms",
+      "quantum communications technology",
+      "industrial quantum applications",
+      "quantum technology partnerships"
+    ],
+    "asked_by": "",
+    "status": "pending",
+    "reviewer": "",
+    "created_at": "2026-10-26T23:44:30+00:00"
   }
 ]

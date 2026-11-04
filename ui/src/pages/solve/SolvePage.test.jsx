@@ -58,7 +58,7 @@ describe("Solve a Problem", () => {
     const { container } = mount();
     expect(screen.getByRole("heading", { name: "What would you like to solve?" })).toBeInTheDocument();
     expect(await findShadowRole(container, "textbox", { name: "Describe your problem" })).toBeTruthy();
-    expect(screen.getByRole("group", { name: "Example problems" })).toBeInTheDocument();
+    expect(screen.getByRole("group", { name: "Example questions" })).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: /applied to Siemens/ })).toBeNull();
     expect(screen.queryByRole("heading", { name: /How I read/ })).toBeNull();
   });
@@ -72,16 +72,13 @@ describe("Solve a Problem", () => {
     expect(screen.getByText("Under development.")).toBeInTheDocument();
   });
 
-  it("fills an example without searching until asked", async () => {
+  it("asks an example question as soon as it is chosen", async () => {
     respondWith({ status: "complete", result: RESULT });
-    const { container } = mount();
-    fireEvent.click(ixButton("Reduce downtime"));
-    expect(api.startJobs).not.toHaveBeenCalled();
-    const input = await findShadowRole(container, "textbox", { name: "Describe your problem" });
-    await waitFor(() => expect(input.value).toMatch(/legacy PLC/));
-    fireEvent.click(ixButton("Find startups"));
+    mount();
+    fireEvent.click(ixButton("How many startups work in quantum?"));
     await waitFor(() => expect(api.startJobs).toHaveBeenCalledOnce());
-    expect(api.startJobs.mock.calls[0][0]).toMatchObject({ kind: "solve", problem: expect.stringMatching(/legacy PLC/) });
+    expect(api.startJobs.mock.calls[0][0]).toMatchObject({ kind: "solve", problem: "How many startups work in quantum?" });
+    expect(await screen.findByText("Sensei Labs")).toBeInTheDocument();
   });
 
   it("shows applicants while the market is still being searched, and says the fit is still being checked", async () => {

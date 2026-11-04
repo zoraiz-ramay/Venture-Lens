@@ -54,8 +54,8 @@ test("a problem becomes a shortlist that can be sharpened, compared and question
   await expect(page.getByRole("heading", { name: "What would you like to solve?" })).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath("problem-brief.png"), fullPage: true });
 
-  await page.getByRole("button", { name: "Reduce downtime", exact: true }).click();
-  await expect(page.getByRole("textbox", { name: "Describe your problem" })).toHaveValue(/legacy PLC/);
+  await page.getByRole("textbox", { name: "Describe your problem" })
+    .fill("Reduce unplanned downtime on legacy PLC lines without replacing equipment.");
   await page.getByRole("button", { name: "Find startups", exact: true }).click();
 
   // Applicants first, with their fit still being checked and the market still searching.

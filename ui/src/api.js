@@ -178,6 +178,17 @@ export const api = {
     request(`/api/solve/${encodeURIComponent(jobId)}/refine`, { method: "POST", body: { answers, note }, timeoutMs: 90000 }),
   solveAsk: (jobId, question, history = [], ids = []) =>
     request(`/api/solve/${encodeURIComponent(jobId)}/ask`, { method: "POST", body: { question, history, ids }, timeoutMs: 120000 }),
+  // An answer to a counting/listing question: narrow the stored records in code (no new search;
+  // an empty body restores them all), and one company's GlassDollar profile on request.
+  solveNarrow: (jobId, { text, filters } = {}) =>
+    request(`/api/solve/${encodeURIComponent(jobId)}/narrow`, { method: "POST",
+      body: { ...(text ? { text } : {}), ...(filters ? { filters } : {}) }, timeoutMs: 90000 }),
+  solveDetails: (jobId, id) =>
+    request(`/api/solve/${encodeURIComponent(jobId)}/details`, { method: "POST", body: { id }, timeoutMs: 60000 }),
+  // Up to ten market companies checked on the web for a sourced Siemens relationship; the result
+  // is stored into the job, so a reload keeps it.
+  solveVerify: (jobId, ids = []) =>
+    request(`/api/solve/${encodeURIComponent(jobId)}/verify`, { method: "POST", body: { ids: ids.slice(0, 10), limit: 10 }, timeoutMs: 180000 }),
   // The reviewer's own list. `runs` is the same row shape but spans everyone, so it is
   // admin-only — a non-admin calling it gets a 403, by design.
   myRuns: () => request("/api/my/searches"),

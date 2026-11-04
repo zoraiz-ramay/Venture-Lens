@@ -24,6 +24,16 @@ Tokens and OAuth transactions live in the existing Redis session store, keyed by
 
 The integration covers **startup evaluation and problem scouting**. A new evaluation uses an exact Tracxn company name/domain match before GlassDollar and web research. Tracxn fields seed the profile; unsupported or missing fields still use the established evidence pipeline. Ambiguous identities fall back. Licensed evaluations are stored per reviewer in Redis for 30 days, using private run IDs, and never enter the shared company database. Cached public evaluations remain shared. Existing saved evaluations show a refresh prompt when they predate the new rubric.
 
+## Market questions
+
+Questions such as "how many startups work in quantum?" or "Series A quantum startups in Germany" use `TracxnClient.market_query(plan, limit=50)`, which takes the question plan from the Solve page and returns `{"companies", "total", "tool", "arguments", "unmapped"}`.
+
+- Among the read-only company search tools, it prefers one whose input schema can carry the plan's filters (country, stage, founded year). When the schema's property names match the filters unambiguously (`keywords`, `countries`, `foundedYearFrom` and similar), the arguments are built without the model. Otherwise one bounded model call maps the plan onto that schema. Stage values pass through without the model only when the schema's own enum contains them. The page size is set to `limit`, capped at the schema's maximum. Arguments are validated against the schema before the call. If validation fails or Tracxn rejects the call, the simple query tool is asked about the topic alone.
+- `unmapped` lists every plan filter that Tracxn was **not** asked to apply. When it is non-empty, the total covers a wider set than the question. The caller must say so rather than show it as the answer.
+- `total` is **Tracxn's figure or nothing**. It is taken only from an explicit count key in the response, such as `total`, `totalCount`, `totalResults`, `hits.total(.value)`, `meta.total` or `pagination.total` (a bare `count` is the last resort). A figure smaller than the number of companies returned is a page size and is discarded. Prose is never parsed, and no count is ever estimated. If Tracxn states no number, `total` is `None`.
+
+Tracxn's tool names and schemas have not yet been seen from a live account, so the mapping above is inferred at runtime. To record the real catalog, connect Tracxn and open `GET /api/integrations/tracxn/tools` while signed in. It returns `{"tools": [{name, description, read_only, inputSchema}]}` for your own connection: schemas only, no licensed data. It returns 409 if you are not connected. Save that output with the repo, then pin the property mapping in `core/tracxn.py` to the real names.
+
 ## Performance
 
 GlassDollar keyword searches run concurrently (three workers) with an eight-second request timeout and one attempt per search, following a single token check. Web discovery is skipped when the ranked provider results are sufficient. Keyword derivation and web extraction request no reasoning; `SCOUTING_LLM_MODEL` can select a cheaper/faster model supported by the configured gateway without changing full evaluation's model. Repeat successful requests reuse the per-user ten-minute cache. Provider-failure fallbacks are not cached.

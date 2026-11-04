@@ -93,11 +93,43 @@
   --flow-how: var(--theme-chart-10, #7c40ff);
   --flow-customers: var(--theme-chart-4, #b57e00);
   --flow-money: var(--theme-chart-7, #182171);
+  /* Siemens Fit's honeycomb (scoring/Honeycomb.jsx): one hue per kind of term. They follow the iX
+     chart palette, so each theme brings its own shade; not the pillar ramp, which would read as a
+     route verdict. */
+  --kind-need: var(--flow-problem);
+  --kind-usecase: var(--flow-customers);
+  --kind-technology: var(--flow-how);
+  --kind-capability: var(--flow-offer);
+  --kind-industry: var(--flow-money);
+  --kind-topic: var(--theme-chart-17, #7d8200);
+  --kind-tool: var(--accent);
+  --kind-dept: var(--theme-chart-15, #b2560d);
+  /* The honeycomb's geometry and each hexagon's own colour, rewritten per comb and per kind
+     (.hexgrid, .k-*); these are the defaults. --hex-h is a pointy-top hexagon's height. */
+  --hex-c: var(--kind-tool);
+  --hex-size: 124px;
+  --hex-gap: 7px;
+  --hex-h: calc(var(--hex-size) * 1.1547);
   /* The current step's hue, set per step by .biz-<step> in styles.css. */
   --stage: var(--flow-offer);
   --chart-grid: var(--theme-chart-grid-lines, rgba(0, 0, 0, .1));
   --chart-axes: var(--theme-chart-axes, rgba(0, 0, 0, .3));
   --chart-track: var(--theme-chart-grid-lines, rgba(0, 0, 0, .1));
+  /* Answers on Solve a Problem (pages/solve/). A single-series bar wears the accent (one series,
+     one hue: its title names it, so it needs no legend). Evidence level is ORDINAL — most to least
+     trustworthy: Sourced, Siemens record, Our evaluation, Database, Self-reported — so it is one
+     hue in monotone lightness steps, never five categorical hues. Light: darker = more
+     trustworthy; dark flips the anchor (lighter = more). Both ramps were generated in OKLCH and
+     checked with the dataviz validator (--ordinal: monotone L, adjacent dL >= 0.06, weakest step
+     >= 2:1 on the card surface — 2.08:1 on white, 2.69:1 on the dark card). Every chart also
+     labels its values in text and has a legend, so the shade is never the only signal. */
+  --viz-bar: var(--accent);
+  --viz-level-1: #003e5f;
+  --viz-level-2: #006083;
+  --viz-level-3: #0081a5;
+  --viz-level-4: #32a0c5;
+  --viz-level-5: #57c0e6;
+  --fs-hero: 48px;
 
   /* typography scale */
   --fs-title: 23px;
@@ -211,6 +243,14 @@
   --pillar-collaborate-bg: #0c2a2a;
   --pillar-empower-bg: #08272f;
   --pillar-pass-bg: #2a2f35;
+
+  /* Evidence-level ramp on the dark card (#23233c): the same teal hue, anchor flipped so the most
+     trustworthy level is the brightest. Validated as above. */
+  --viz-level-1: #8cffff;
+  --viz-level-2: #5edada;
+  --viz-level-3: #2cb3b3;
+  --viz-level-4: #009191;
+  --viz-level-5: #007374;
 }
 
 /* iX ships a Bootstrap-style reset whose `body` rule sets font-family, font-size, line-height and

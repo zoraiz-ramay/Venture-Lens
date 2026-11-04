@@ -7,7 +7,9 @@ paths:
 
 Routes (`ui/src/App.jsx`): `/` Home, a bare search landing that evaluates whatever you type ·
 `/workspace` **Solve a Problem** (`pages/solve/`, see below) · `/explore` the companies grid, labelled **Databases** (route deliberately
-unchanged so saved-view links keep resolving) · `/startup/:id` Profile · `/saved` · `/alerts` ·
+unchanged so saved-view links keep resolving); `?db=applications|tools|xcelerator|needs` opens one of
+the reference catalogs instead (`pages/DatabaseCatalog.jsx`, served by `api/databases.py`, word search,
+no model call), and the tab strip above both names every database the app reads · `/startup/:id` Profile · `/saved` · `/alerts` ·
 `/ask` · `/settings` · `/admin` (rail entry hidden unless `/api/auth/me` reports `is_admin`; the
 page itself explains a 403 rather than 404ing, so a shared link is diagnosable). API client:
 `ui/src/api.js`. Shared state: `ui/src/state.jsx`.

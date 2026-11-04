@@ -6,7 +6,7 @@ wraps a pure-Python engine; a React SPA is the product surface.
 
 ## The one rule everything else serves
 
-**Every displayed fact must be traceable to a source, or it must not be displayed.**
+**Every displayed fact must be traceable to a source, or it must not be displayed. This is to be done when searching for data online.**
 
 This app informs partnership decisions, so an invented number is worse than a blank field. The
 codebase enforces this in several places, and changes must not weaken them:

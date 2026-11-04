@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { api } from "../api.js";
 import { Loading } from "./widgets.jsx";
+import { useShowMore } from "./ShowMore.jsx";
 
 /* Admin: rows of siemens_tools.csv that Empower recommended and a web search could not find as a
    Siemens offering (core/tool_check.py). Each was replaced by another recommendation when it came
@@ -16,6 +17,7 @@ export default function UnverifiedTools() {
       .catch((e) => { if (live) setState({ error: e.message }); });
     return () => { live = false; };
   }, []);
+  const { visible, control, listId } = useShowMore(state.tools, { noun: "tools" });
   return (
     <div className="panel" aria-labelledby="unverified-tools">
       <h3 id="unverified-tools">Siemens tools that could not be verified{state.tools ? ` (${state.tools.length})` : ""}</h3>
@@ -29,11 +31,11 @@ export default function UnverifiedTools() {
         ? <p className="muted" style={{ fontSize: 12 }}>Every recommended tool checked so far was found.</p>
         : (
           <div style={{ overflowX: "auto" }}>
-            <table className="dtable dense" aria-label="Unverified Siemens tools">
+            <table className="dtable dense" id={listId} aria-label="Unverified Siemens tools">
               <thead><tr><th>Tool (as in the catalog)</th><th>Category</th><th>Division</th><th>What the search found</th>
                 <th>Recommended</th><th>Last checked</th></tr></thead>
               <tbody>
-                {state.tools.map((t) => (
+                {visible.map((t) => (
                   <tr key={t.tool_id} style={{ cursor: "default" }}>
                     <td><strong>{t.name}</strong></td>
                     <td>{t.category || "—"}</td>
@@ -45,6 +47,7 @@ export default function UnverifiedTools() {
                 ))}
               </tbody>
             </table>
+            {control}
           </div>
         ))}
     </div>

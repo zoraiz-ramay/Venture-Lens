@@ -201,3 +201,75 @@ describe("Admin — how long a search took", () => {
     expect(await took("phena")).toBe("—");
   });
 });
+
+/**
+ * Every usage list pages at ten, and a reviewer's name narrows "All companies evaluated" to the
+ * companies that reviewer checked. The lists are uncapped server-side, so paging is the only
+ * thing between a long tenant and an unreadable page.
+ */
+describe("Admin — reviewers and the companies they checked", () => {
+  const reviewer = (i, names = []) => ({ oid: `oid-${i}`, upn: `r${i}@siemens.com`, sign_ins: 1,
+    searches: names.length, companies: names.length, last_sign_in: "", company_names: names });
+  const run = (id, company) => ({ id, company, pillar: "Connect", final_score: 70, hq: "", created_at: "2026-10-01" });
+  const panel = (heading) => screen.getByRole("heading", { name: heading }).closest(".panel");
+  const bodyRows = (el) => el.querySelectorAll("tbody tr").length;
+
+  it("lists an eleventh reviewer behind show more, and collapses again", async () => {
+    api.adminOverview.mockResolvedValue({ ...OVERVIEW,
+      per_user: Array.from({ length: 11 }, (_, i) => reviewer(i)) });
+    renderAdmin();
+    await screen.findByRole("heading", { name: "Reviewers (11)" });
+    const reviewers = panel("Reviewers (11)");
+    expect(bodyRows(reviewers)).toBe(10);
+    expect(within(reviewers).queryByText("r10@siemens.com")).not.toBeInTheDocument();
+
+    await userEvent.click(within(reviewers).getByRole("button", { name: "Show more (1)" }));
+    expect(within(reviewers).getByText("r10@siemens.com")).toBeInTheDocument();
+    await userEvent.click(within(reviewers).getByRole("button", { name: "Show less" }));
+    expect(bodyRows(reviewers)).toBe(10);
+  });
+
+  it("narrows the companies to the selected reviewer's, and back to all", async () => {
+    api.adminOverview.mockResolvedValue({ ...OVERVIEW,
+      per_user: [reviewer(1, ["aeroview"]), reviewer(2, ["Phena", "Wandelbots"])] });
+    api.runs.mockResolvedValue({ runs: [run(3, "Wandelbots"), run(2, "Phena"), run(1, "Aeroview")] });
+    renderAdmin();
+    await screen.findByRole("heading", { name: "All companies evaluated (3)" });
+
+    await userEvent.click(screen.getByRole("button", { name: "r1@siemens.com" }));
+    const mine = panel("Companies evaluated by r1@siemens.com (1)");
+    expect(within(mine).getByText("Aeroview")).toBeInTheDocument();       // matched case-blind
+    expect(within(mine).queryByText("Phena")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "r1@siemens.com" })).toHaveAttribute("aria-pressed", "true");
+
+    await userEvent.click(screen.getByRole("button", { name: "r2@siemens.com" }));
+    expect(screen.getByRole("heading", { name: "Companies evaluated by r2@siemens.com (2)" })).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: "Show all companies" }));
+    expect(screen.getByRole("heading", { name: "All companies evaluated (3)" })).toBeInTheDocument();
+  });
+
+  it("pages the companies, most-searched and recent activity at ten", async () => {
+    const twelve = Array.from({ length: 12 }, (_, i) => i);
+    api.adminOverview.mockResolvedValue({ ...OVERVIEW,
+      top_companies: twelve.map((i) => ({ company: `Top ${i}`, searches: 12 - i })) });
+    api.runs.mockResolvedValue({ runs: twelve.map((i) => run(i + 1, `Co ${i}`)) });
+    api.adminSearches.mockResolvedValue({ searches: twelve.map((i) => ({ id: i + 1, user_upn: "a@siemens.com",
+      query: `q${i}`, company: "", served_from: "fresh", created_at: "", duration_ms: null })) });
+    renderAdmin();
+    await screen.findByRole("heading", { name: "All companies evaluated (12)" });
+
+    for (const heading of ["Most-searched companies", "All companies evaluated (12)", "Recent activity (12)"]) {
+      const el = panel(heading);
+      expect(bodyRows(el)).toBe(10);
+      await userEvent.click(within(el).getByRole("button", { name: "Show more (2)" }));
+      expect(bodyRows(el)).toBe(12);
+    }
+  });
+
+  it("asks for every stored run, not the default first page", async () => {
+    renderAdmin();
+    await screen.findByRole("heading", { name: /all companies evaluated/i });
+    expect(api.runs).toHaveBeenCalledWith(1000);
+  });
+});

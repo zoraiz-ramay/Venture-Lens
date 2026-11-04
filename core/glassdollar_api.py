@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import os
 import tempfile
 import threading
@@ -37,6 +38,10 @@ _TOKEN_CACHE_PATH = os.path.join(tempfile.gettempdir(), "glassdollar_token_cache
 
 class GlassDollarError(RuntimeError):
     """Raised when the GlassDollar API cannot be reached or authenticated."""
+
+
+class GlassDollarRateLimited(GlassDollarError):
+    """A 429. Not retried: the quota is shared by every reviewer, and a retry spends more of it."""
 
 
 class GlassDollarClient:
@@ -161,6 +166,8 @@ class GlassDollarClient:
                     self._token = ""
                     self._token_expiry = 0.0
                 continue
+            if r.status_code == 429:
+                raise GlassDollarRateLimited(f"GlassDollar {path} is rate-limited")
             if r.status_code >= 500 and attempt < max_attempts:
                 # transient server-side error (the search endpoint 500s intermittently) -> retry
                 last_timeout_err = GlassDollarError(
@@ -352,3 +359,90 @@ def get_company(company_id: int, api_key: str = "") -> Optional[dict]:
 def get_company_row(company_id: int, api_key: str = "") -> Optional[pd.Series]:
     company = get_company(company_id, api_key=api_key)
     return company_to_row(company) if company else None
+
+
+# ----------------------------------------------------------------------------- details on demand
+# The API is rate-limited per organisation, so a list never hydrates its rows here: a reviewer
+# asks for one company's details, and the answer is cached for everyone (core/web.py's backend,
+# installed by api/main.py). A not-found is cached too — asking again would spend quota on the
+# same miss. The window below is per process and only stops one page from draining the quota;
+# GlassDollar's own 429 is still the authority.
+DETAILS_PER_MINUTE = int(os.getenv("GLASSDOLLAR_DETAILS_PER_MINUTE", "12"))
+_recent_calls: list[float] = []
+_recent_lock = threading.Lock()
+_DETAIL_FIELDS = (("hq", "hq"), ("founded", "founded_year"), ("employees", "employees_count"),
+                  ("funding", "funding"), ("customers", "customers"),
+                  ("linkedin", "linkedin_url"), ("crunchbase", "crunchbase_url"))
+
+
+def _spend_call() -> bool:
+    now = time.monotonic()
+    with _recent_lock:
+        _recent_calls[:] = [t for t in _recent_calls if now - t < 60]
+        if len(_recent_calls) >= DETAILS_PER_MINUTE:
+            return False
+        _recent_calls.append(now)
+        return True
+
+
+def _host(website: str) -> str:
+    from urllib.parse import urlsplit
+    w = str(website or "").strip()
+    host = (urlsplit(w if "://" in w else "https://" + w).hostname or "") if w else ""
+    return host.removeprefix("www.").lower()
+
+
+def _same_name(a: str, b: str) -> bool:
+    norm = lambda s: re.sub(r"[^a-z0-9]", "", str(s).casefold())
+    return bool(norm(a)) and norm(a) == norm(b)
+
+
+def siemens_among(customers: str) -> bool | None:
+    """Whether a referenced-customers list names Siemens AG; None when there is no list.
+
+    Siemens Healthineers is a separately listed company (core/programs.NOT_SIEMENS_AG)."""
+    from .programs import mask_not_siemens_ag
+    names = [n.strip() for n in str(customers or "").split(",") if n.strip()]
+    if not names:
+        return None
+    return any(re.search(r"(?<!\w)siemens(?!\w)", mask_not_siemens_ag(n.lower())) for n in names)
+
+
+def lookup_details(name: str, website: str = "") -> dict:
+    """One company's GlassDollar profile as sourced facts.
+
+    By domain when there is one (one call), else by name, accepted only on an exact name match
+    (two calls): a near-namesake's funding shown under the wrong company is worse than a blank.
+    Returns {"status": used|not_found|rate_limited|unavailable, "facts": {...}, "siemens_customer"}.
+    """
+    from . import web
+    host = _host(website)
+    key = web._cache_key("gd_details", host or str(name).strip().casefold())
+    cached = web._cached("gd_details", key)
+    if isinstance(cached, dict) and cached.get("status") in ("used", "not_found"):
+        return {**cached, "cached": True}
+    if not (GLASSDOLLAR_API_KEY or os.getenv("GLASSDOLLAR_API_KEY", "")).strip():
+        return {"status": "unavailable", "facts": {}, "siemens_customer": None, "reason": "no GlassDollar key"}
+    if not _spend_call():
+        return {"status": "rate_limited", "facts": {}, "siemens_customer": None}
+    try:
+        client = get_client()
+        company = client.get_company_by_domain(host) if host else None
+        if company is None and name:
+            hit = next((r for r in client.search_companies(name, limit=5)
+                        if _same_name((r.get("company") or {}).get("name", ""), name)), None)
+            cid = hit and (hit.get("company_id") or (hit.get("company") or {}).get("id"))
+            company = client.get_company(int(cid)) if cid else None
+    except GlassDollarRateLimited:
+        return {"status": "rate_limited", "facts": {}, "siemens_customer": None}
+    except (GlassDollarError, ValueError, TypeError):
+        return {"status": "unavailable", "facts": {}, "siemens_customer": None}
+    if not company:
+        out = {"status": "not_found", "facts": {}, "siemens_customer": None}
+    else:
+        row = company_to_row(company)
+        facts = {fact: {"value": str(row.get(col) or "").strip(), "source": "glassdollar_api"}
+                 for fact, col in _DETAIL_FIELDS if str(row.get(col) or "").strip()}
+        out = {"status": "used", "facts": facts, "siemens_customer": siemens_among(row.get("customers", ""))}
+    web._store("gd_details", key, out)
+    return out

@@ -9,6 +9,10 @@ import Interpretation from "./Interpretation.jsx";
 import CandidateList from "./CandidateList.jsx";
 import CompareTable from "./CompareTable.jsx";
 import ShortlistAsk from "./ShortlistAsk.jsx";
+import QuestionBar from "./QuestionBar.jsx";
+import AnswerReport from "./AnswerReport.jsx";
+import LookupAnswer from "./LookupAnswer.jsx";
+import { useRecordDetails } from "./useRecordDetails.js";
 import { PROVIDERS } from "./labels.js";
 
 const STATUS = { used: "used", empty: "no matches", unavailable: "unavailable, fell back", empty_or_unavailable: "no matches",
@@ -29,6 +33,7 @@ const MAX_EVALUATE = 10;
 export default function SolvePage() {
   const s = useSolveSession();
   const { view, job } = s;
+  const details = useRecordDetails(job?.id);
   const research = useResearch();
   const nav = useNavigate();
   const [selected, setSelected] = useState([]);
@@ -36,7 +41,13 @@ export default function SolvePage() {
   const [notice, setNotice] = useState("");
   useEffect(() => { setSelected([]); setComparing(false); setNotice(""); }, [job?.id]);
 
-  const all = useMemo(() => [...(view.applicants || []), ...(view.market || [])], [view.applicants, view.market]);
+  // An answer's rows carry what GlassDollar added on request, so a comparison of them does too.
+  const answer = view.kind === "answer";
+  const { merge } = details;
+  const records = useMemo(() => (answer ? (view.siemens?.records || []).map(merge) : []), [answer, view.siemens, merge]);
+  const marketRows = useMemo(() => (answer ? (view.market?.companies || []).map(merge) : []), [answer, view.market, merge]);
+  const all = useMemo(() => (answer ? [...records, ...marketRows] : [...(view.applicants || []), ...(view.market || [])]),
+    [answer, records, marketRows, view.applicants, view.market]);
   // A refinement can drop a selected startup; a selection never points at a row that is gone.
   useEffect(() => {
     setSelected((ids) => {
@@ -70,23 +81,29 @@ export default function SolvePage() {
   </>);
   if (!job) {
     return <div className="solve-page">{head}
-      <ProblemInput problem={s.problem} setProblem={s.setProblem} onSubmit={() => s.start()} starting={s.starting}
+      <ProblemInput problem={s.problem} setProblem={s.setProblem} onSubmit={(text) => s.start(text)} starting={s.starting}
         error={s.startError} autoFocus={s.focusInput} /></div>;
   }
 
   const failed = job.status === "error";
   const sources = (s.result?.sources || []).filter((x) => x.provider !== "applications");
   return (
-    <div className="solve-page">
+    <div className={`solve-page${view.kind === "answer" ? " is-report" : ""}`}>
       {head}
-      <Interpretation interpretation={view.interpretation} problem={job.query} canRefine={job.status === "complete"}
-        refinement={s.result?.refinement} refining={s.refining} refineError={s.refineError}
-        onRefine={s.refine} onSearchAgain={(brief) => s.start(brief)} />
+      {view.kind === "find"
+        ? <Interpretation interpretation={view.interpretation} problem={job.query} canRefine={job.status === "complete"}
+          refinement={s.result?.refinement} refining={s.refining} refineError={s.refineError}
+          onRefine={s.refine} onSearchAgain={(brief) => s.start(brief)} />
+        : <QuestionBar question={view.question || job.query} plan={view.plan} canAsk={!s.starting && !s.running}
+          onAsk={(brief) => s.start(brief)} />}
       {failed && <div className="solve-failed">
         <ErrorBox message={job.error || "The search failed."} />
         <IxButton variant="secondary" onClick={() => s.start(job.query)}>Search again</IxButton>
       </div>}
-      {!failed && <>
+      {!failed && view.kind === "lookup" && <LookupAnswer result={s.result} running={s.running} />}
+      {!failed && answer && <AnswerReport s={s} view={view} records={records} marketRows={marketRows}
+        selected={selected} onToggle={toggle} details={details} />}
+      {!failed && view.kind === "find" && <>
         <CandidateList id="solve-applicants" title="Startups that applied to Siemens" items={view.applicants}
           intro={RETRIEVAL[view.retrieval?.method] || ""}
           pending={!view.applicants} pendingText="Searching the applications…" ranked={view.applicantsRanked}
@@ -101,7 +118,7 @@ export default function SolvePage() {
           selected={selected} onToggle={toggle} />
       </>}
       {comparing && picked.length >= 2 && <CompareTable candidates={picked.slice(0, MAX_COMPARE)} onClose={() => setComparing(false)} />}
-      {job.status === "complete" && all.length > 0 && (
+      {job.status === "complete" && view.kind !== "lookup" && all.length > 0 && (
         <ShortlistAsk ask={(q, history) => s.ask(q, history, selected)} selectedNames={picked.map((c) => c.name)} />
       )}
       {notice && <p className="muted" role="status">{notice}</p>}

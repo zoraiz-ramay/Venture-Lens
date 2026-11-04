@@ -1,11 +1,14 @@
 ---
 paths:
   - "core/solve.py"
+  - "core/ask.py"
+  - "core/ask_present.py"
   - "core/catalogs.py"
   - "api/routes_solve.py"
   - "api/jobs.py"
   - "ui/src/pages/solve/**"
   - "tests/test_solve_flow.py"
+  - "tests/test_ask*.py"
 ---
 
 ## Solve a Problem: results first, sharpened after
@@ -43,3 +46,27 @@ shows them while the market is still being searched.
   answers (self-reported), the profile columns GlassDollar filled into the workbook, or an earlier
   evaluation of the same company (`api/routes_solve.attach_runs`, a read, never a search). A fact
   nobody stated is "—".
+
+## Questions, not only problems: count, list, lookup
+
+`core/ask.py` + `core/ask_present.py`. `api/routes_solve.plan_for` sends a plain problem statement
+down the shortlist path above without a model call (`ask.quick_intent`); a count, list or lookup
+question is planned (closed enums, enforced in code) and answered by a fixed team of roles —
+interpreter, Siemens-records analyst, market scout (Tracxn), analyst — traced in `result.agents`.
+
+- **Numbers are counted in code, never by a model.** A company is in a count only with a verbatim
+  quote from its own description (core = what they do, mentions = in passing; offline never core).
+  Every chart is built in code with the record ids behind each bar.
+- **The analyst may choose views and write ≤4 sentences; it may not introduce a number.** Any
+  sentence holding a number that is not a computed figure is dropped (`narrative.dropped`).
+- **Siemens' records** are applications, stored evaluations and nothing else. The Xcelerator
+  catalog only marks a known startup as a partner — as records of their own its sellers made IBM a
+  "quantum startup". Each relationship carries its evidence level; a sourced one needs an http URL,
+  a self-reported "Siemens is a customer" must read as one (hopes and "e.g. Siemens" are vetoed),
+  a recalled HQ never enters a country count, and Siemens Healthineers is not Siemens.
+- **The market figure is Tracxn's or nothing.** When Tracxn could not apply a filter
+  (`market.query.unmapped`) the total is labelled unfiltered; the web never produces a count.
+- **GlassDollar is rate-limited**, so a list never hydrates through it: `/details` looks up one
+  company on request, cached for everyone, exact-name only. `/verify` checks up to ten market
+  companies on the web with the evaluation's own Siemens-relationship gate. `/narrow` filters the
+  stored answer in code and searches nothing.

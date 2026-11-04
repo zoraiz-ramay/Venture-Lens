@@ -1344,6 +1344,34 @@ def latest_run_for_company(company: str) -> dict | None:
     return res
 
 
+def runs_signature() -> tuple:
+    """(newest run id, company count): changes exactly when latest_company_runs would."""
+    with _conn() as con:
+        return tuple(con.execute("SELECT MAX(id), COUNT(*) FROM companies").fetchone() or (None, 0)) + (
+            con.execute("SELECT MAX(id) FROM runs").fetchone()[0],)
+
+
+def latest_company_runs() -> list[dict]:
+    """Every company's newest shared evaluation, raw (not hydrated), with ``run_id`` set.
+
+    Solve a Problem's question engine (core/ask.py) reads these as Siemens' own records. Raw on
+    purpose: hydrating recomputes each assessment, and the engine reads only the research. Private
+    (Tracxn-licensed) runs live in another table and are never part of a shared answer.
+    """
+    with _conn() as con:
+        rows = con.execute("SELECT r.id, r.created_at, r.result_json FROM companies c "
+                           "JOIN runs r ON r.id = c.latest_run_id").fetchall()
+    out = []
+    for run_id, created_at, raw in rows:
+        try:
+            result = json.loads(raw)
+        except (TypeError, ValueError):
+            continue
+        if isinstance(result, dict):
+            out.append({**result, "run_id": run_id, "run_created_at": created_at})
+    return out
+
+
 def run_ref_for(name: str) -> dict | None:
     """The newest stored evaluation of ``name`` as {run_id, created_at, profile}, or None.
 
@@ -1554,7 +1582,7 @@ def _median(values: list[int]) -> int | None:
     return values[mid] if len(values) % 2 else (values[mid - 1] + values[mid]) // 2
 
 
-def admin_overview(recent_days: int = 30, top: int = 10) -> dict:
+def admin_overview(recent_days: int = 30, top: int = 200) -> dict:
     """Usage metrics for the admin dashboard. One connection, small aggregate queries."""
     since = (datetime.now(timezone.utc) - timedelta(days=recent_days)).isoformat(timespec="seconds")
     with _conn() as con:
@@ -1603,8 +1631,21 @@ def admin_overview(recent_days: int = 30, top: int = 10) -> dict:
                                           "companies": 0, "last_seen": ""})
             row["sign_ins"] = n
             row["last_sign_in"] = last_in
+        # The names each reviewer's searches resolved to, so the page can narrow "All companies
+        # evaluated" to one reviewer. From `searches`, not `runs`: a run belongs to whoever ran
+        # it first, but a reviewer served that run from the database still checked the company.
+        for oid, name in con.execute(
+                "SELECT user_oid, company_name FROM searches WHERE company_name<>'' "
+                "GROUP BY user_oid, LOWER(company_name) ORDER BY MAX(id) DESC").fetchall():
+            if oid in by_oid:
+                by_oid[oid].setdefault("company_names", []).append(name)
+        for row in by_oid.values():
+            row.setdefault("company_names", [])
+        # Not cut to `top`: the table is the list of who makes up the "Reviewers" count, and a
+        # cap here silently dropped every reviewer past the tenth (a newcomer who has only
+        # signed in sorts last, so it was always them). The page pages the rows instead.
         per_user = sorted(by_oid.values(),
-                          key=lambda r: (r["searches"], r["sign_ins"]), reverse=True)[:top]
+                          key=lambda r: (r["searches"], r["sign_ins"]), reverse=True)
     return {
         "window_days": recent_days,
         "sessions": {"total": sessions_total, "recent": sessions_recent},

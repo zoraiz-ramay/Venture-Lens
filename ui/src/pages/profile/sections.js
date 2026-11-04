@@ -49,9 +49,9 @@ export const PROFILE_VIEWS = [
     label: "Market & Risk",
     sections: [
       { id: "market-trend", label: "Market trend" },
+      { id: "market-size", label: "Market size" },
       { id: "market-competitors", label: "Competitors" },
       { id: "market-peers", label: "Funded peers" },
-      { id: "market-size", label: "Market size" },
       { id: "market-signals", label: "Signals & risks" },
     ],
   },

@@ -1,4 +1,5 @@
 import { render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import TeamEvidence, { EvidencePreview, layout, resolveEvidence } from "./TeamEvidence.jsx";
 
@@ -115,13 +116,31 @@ describe("TeamEvidence", () => {
     expect(screen.getByText("Partners with chemical producers.")).toBeInTheDocument();
   });
 
-  it("shows domain expertise as the founders' background, not their cards again", () => {
+  it("shows domain expertise as each founder's cited background, named, not their cards again", () => {
     const domain = { id: "domain_expertise", label: "Domain expertise", evidence: [
-      ev("deep_profile.founders[0].background", "PhD from University of Cambridge")] };
-    render(<TeamEvidence criterion={domain} res={{ deep_profile: DP }} criteria={[FOUNDER, domain]} />);
+      { ...ev("deep_profile.founders[0].background", "PhD; chemist"), url: "https://fundraisingfox.test/rd" }] };
+    const opened = [];
+    render(<TeamEvidence criterion={domain} res={{ deep_profile: DP }} criteria={[FOUNDER, domain]} onOpen={(id) => opened.push(id)} />);
     expect(screen.queryByRole("list", { name: "Founders" })).toBeNull();
-    expect(screen.getByText(/Also rests on 1 founder shown under Founder experience/)).toBeInTheDocument();
-    expect(screen.getByText("PhD from University of Cambridge")).toBeInTheDocument();
+    const row = screen.getByRole("list", { name: "The team's background" }).querySelector(".expertise-row");
+    expect(row).toHaveTextContent("Andreas Wagner");                                 // whose PhD it is
+    const chips = within(row).getByRole("list", { name: "Andreas Wagner: cited background" });
+    expect(within(chips).getAllByRole("listitem").map((li) => li.textContent)).toEqual(["PhD", "chemist"]);
+    expect(within(row).getByRole("link", { name: "fundraisingfox.test" })).toHaveAttribute("href", "https://fundraisingfox.test/rd");
+    expect(screen.queryByText(/Also rests on/)).toBeNull();                          // the row says it already
+    screen.getByRole("button", { name: "Founder experience" }).click();
+    expect(opened).toEqual(["founder_experience"]);
+  });
+
+  it("cuts a long quote to its first lines and shows the whole on request", async () => {
+    const long = `Revenue comes from R&D partnerships with large waste, material and chemical companies. ${"More detail follows. ".repeat(12)}`;
+    render(<TeamEvidence criterion={{ evidence: [ev("profile.Business model", long)] }} res={{ deep_profile: DP }} />);
+    const more = screen.getByRole("button", { name: "Show the whole quote" });
+    expect(more).toHaveAttribute("aria-expanded", "false");
+    expect(screen.getByText(long.trim(), { exact: false }).closest("q")).toHaveClass("clamped");
+    await userEvent.setup().click(more);
+    expect(screen.getByRole("button", { name: "Show less" })).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByText(long.trim(), { exact: false }).closest("q")).not.toHaveClass("clamped");
   });
 
   it("previews only names no earlier box shows", () => {

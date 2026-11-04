@@ -15,7 +15,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import RedirectResponse
 
 from api.auth import Principal, current_user, sessions
-from core.tracxn import MCP_URL, TracxnClient
+from core.tracxn import MCP_URL, TracxnClient, TracxnError
 
 router = APIRouter(prefix="/api/integrations/tracxn", tags=["integrations"])
 AUTH_BASE = "https://platform.tracxn.com/auth/2.0/mcp"
@@ -91,6 +91,20 @@ def callback(state: str = "", code: str = "", error: str = "", iss: str = "",
     except (requests.RequestException, ValueError, TypeError):
         return RedirectResponse(flow.get("return_to", "/workspace") + "?tracxn=failed", status_code=303)
     return RedirectResponse(flow.get("return_to", "/workspace") + "?tracxn=connected", status_code=303)
+
+
+@router.get("/tools")
+def tools(user: Principal = Depends(current_user)):
+    """Tracxn's tool catalog as this reviewer's connection sees it: schemas, not licensed data.
+    Recorded once, it lets the market-query mapping be pinned instead of inferred at runtime."""
+    client = client_for(user)
+    if client is None:
+        raise HTTPException(409, "Tracxn is not connected. Connect it under Explore a startup first.")
+    try:
+        return {"tools": client.list_tools()}
+    except TracxnError as exc:
+        # TracxnError messages are written to be safe to show: no response bodies, no token.
+        raise HTTPException(502, str(exc)) from None
 
 
 @router.delete("")

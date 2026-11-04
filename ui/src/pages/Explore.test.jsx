@@ -22,6 +22,7 @@ vi.mock("../api.js", () => ({
   api: {
     departments: vi.fn(async () => ({departments:[]})),
     myRuns: vi.fn(async () => ({ runs: [] })),
+    databases: vi.fn(async () => ({ databases: [], live: [] })),
     search: vi.fn(async () => ({ results: [] })),
     views: vi.fn(async () => ({ views: [] })),
     saveView: vi.fn(async (name, columns, filters) => ({ name, columns, filters })),

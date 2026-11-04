@@ -166,6 +166,8 @@ from api.interests import router as interests_router
 app.include_router(interests_router)
 from api.assessments import router as assessments_router
 app.include_router(assessments_router)
+from api.databases import router as databases_router
+app.include_router(databases_router)
 
 
 class EvaluateBody(BaseModel):
@@ -629,6 +631,7 @@ def run_solve(body: SolveBody, user: Principal, on_partial=None) -> dict:
     interpretation and the applicants reach the page while the market is still being searched.
     Not a route parameter: a callable must never be something a request can supply."""
     from api.routes_solve import attach_runs
+    from api import routes_solve
     import hashlib
     import json
     import time
@@ -640,6 +643,25 @@ def run_solve(body: SolveBody, user: Principal, on_partial=None) -> dict:
     llm = core.LLMClient(model=os.getenv("SCOUTING_LLM_MODEL", ""))
     tracxn = tracxn_client_for(user, llm)
     applications = applications_catalog()
+    plan = routes_solve.plan_for(problem, llm)
+    if plan is not None:
+        # A count, list or lookup question (core/ask.py). Cached per reviewer like a search, and
+        # keyed on the stored runs too: a company evaluated since is part of the next count.
+        signature = json.dumps([problem.casefold(), tracxn.cache_identity if tracxn else "", llm.model,
+                                applications.get("checksum", ""), list(store.runs_signature())],
+                               sort_keys=True, default=str)
+        key = f"ask:v1:{user.oid}:" + hashlib.sha256(signature.encode()).hexdigest()
+        cached = sessions().get(key)
+        if cached:
+            return {**cached, "cached": True}
+        started = time.monotonic()
+        result = routes_solve.run_question(problem, plan, user=user, llm=llm, tracxn=tracxn,
+                                           applications=applications, on_partial=on_partial)
+        result.update(cached=False, elapsed_seconds=round(time.monotonic() - started, 1))
+        market = result.get("market") if isinstance(result.get("market"), dict) else {}
+        if result.get("kind") == "answer" and market.get("status") != "unavailable":
+            sessions().put(key, result, 600)
+        return result
     signature = json.dumps([problem.casefold(), body.do_web, tracxn.cache_identity if tracxn else "", bool(_gd_key()),
                             llm.model, llm.provider, llm.base_url, applications.get("checksum", "")], sort_keys=True)
     key = f"scout:v2:{user.oid}:" + hashlib.sha256(signature.encode()).hexdigest()

@@ -131,7 +131,7 @@ describe("FitComparison", () => {
     withRouter(<FitComparison res={RUN} detailed />, "/startup/1?pillar=Collaborate");
     expect(screen.getByRole("heading", { name: "No supported link to the current needs" })).toBeInTheDocument();
     expect(screen.getByText("No specific department use case identified")).toBeInTheDocument();
-    expect(screen.getByText("inspection")).toBeInTheDocument();
+    expect(within(screen.getByRole("list", { name: "The department: Department needs" })).getByText("inspection")).toBeInTheDocument();
     // Cited needs with no supported link are what it was assessed against, never "matched".
     expect(screen.getByText(/^The needs it was assessed against/)).toBeInTheDocument();
     expect(screen.getByText(/next step needs definition/)).toBeInTheDocument();
@@ -289,6 +289,63 @@ describe("FitComparison", () => {
   it("shows a skeleton while a pillar is still being assessed", () => {
     withRouter(<FitComparison res={{ streaming: true, department: RUN.department }} />);
     expect(screen.getByRole("status", { name: "Empower is being assessed" })).toBeInTheDocument();
+  });
+
+  it("leads a route with its verdict and score, with no catalog ids in the model's prose", () => {
+    const connect = { ...CONNECT, total: 7, statement: "Siemens could partner with it for Chemical recycling (industry:chemical-recycling). It fits." };
+    withRouter(<FitComparison res={{ ...RUN, assessment: { ...RUN.assessment, pillars: { ...RUN.assessment.pillars, Connect: connect } } }} />,
+      "/startup/1?pillar=Connect");
+    const map = screen.getByRole("group", { name: "Connect opportunity map" });
+    expect(within(map).getByText("Siemens could partner with it for Chemical recycling.")).toBeInTheDocument();
+    expect(screen.queryByText(/industry:chemical-recycling/)).toBeNull();
+    expect(screen.getByRole("img", { name: "Connect 7 of 9, Strong" })).toBeInTheDocument();
+  });
+
+  it("draws each side of the match as a static comb in its own panel, a tool once, with its card open in the summary", () => {
+    const empower = { ...EMPOWER, recommended_tools: [{ id: "tool:gproms", rank: 1, name: "gPROMS", relation: "complement",
+      reason: "Simulates the process.", check: "verified", url: "https://siemens.test/gproms" }] };
+    withRouter(<FitComparison res={{ ...RUN, assessment: { ...RUN.assessment, pillars: { ...RUN.assessment.pillars, Empower: empower } } }} />);
+    const comb = screen.getByRole("list", { name: "Siemens: Siemens tool" });
+    expect(within(comb).getAllByRole("listitem")).toHaveLength(1);                   // cited and ranked: one hexagon
+    expect(within(comb).getByText("Siemens tool: gPROMS, strongest match")).toBeInTheDocument();
+    expect(within(comb).queryByRole("button")).toBeNull();                            // a picture, not a control
+    // Siemens' legend and sources are its own: the startup's panel names none of Siemens' kinds.
+    expect(within(screen.getByRole("list", { name: "Siemens colours" })).getByText("Siemens tool")).toBeInTheDocument();
+    expect(within(screen.getByRole("list", { name: "The startup colours" })).queryByText("Siemens tool")).toBeNull();
+    // The tool's relation, reason, check and link are on its card, not behind a disclosure.
+    const [card] = within(screen.getByRole("list", { name: /strongest first/ })).getAllByRole("listitem");
+    expect(card).toBeVisible();
+    expect(card).toHaveTextContent("complement");
+    expect(within(card).getByText("Simulates the process.")).toBeInTheDocument();
+    expect(within(card).getByText(/Confirmed as a Siemens offering/)).toBeInTheDocument();
+    expect(within(card).getByRole("link", { name: "siemens.com" })).toHaveAttribute("href", "https://siemens.test/gproms");
+    expect(card.closest(".match-panel")).toBe(comb.closest(".match-panel"));        // beside its hexagon
+    expect(screen.getAllByText("Simulates the process.")).toHaveLength(1);            // said once
+  });
+
+  it("keeps a long department need whole for a screen reader and in its sources, and marks the closest ones", () => {
+    const need = "Technologies that measurably improve productivity, quality, cost, throughput, or flexibility of factories";
+    const collab = { ...COLLAB, provisional: false, needs: ["inspection", need], closest_needs: [need] };
+    withRouter(<FitComparison res={{ ...RUN, assessment: { ...RUN.assessment, pillars: { ...RUN.assessment.pillars, Collaborate: collab } } }} />,
+      "/startup/1?pillar=Collaborate");
+    const comb = screen.getByRole("list", { name: "The department: Department needs" });
+    const hex = within(comb).getByText(`Department need: ${need}, closest to the startup`).closest("[role=listitem]");
+    expect(hex).toHaveAttribute("title", need);
+    expect(within(hex).getByText("Technologies that measurably improve…")).toBeInTheDocument();
+    expect(within(comb.closest(".match-panel").querySelector(".hex-sources")).getByText(need)).toBeInTheDocument();
+  });
+
+  it("gives each criterion its level in words and its meter, and flags a missing next step beside the level", () => {
+    const collab = { ...COLLAB, total: 4, band: "review", criteria: COLLAB.criteria.map((c) => ({ ...c, score: c.id === "actionability" ? 1 : 2 })) };
+    withRouter(<FitComparison res={{ ...RUN, assessment: { ...RUN.assessment, pillars: { ...RUN.assessment.pillars, Collaborate: collab } } }} />,
+      "/startup/1?pillar=Collaborate");
+    const why = screen.getByRole("heading", { name: "Why this score" }).closest("section");
+    const rows = within(why).getAllByRole("listitem");
+    expect(rows).toHaveLength(3);
+    expect(within(rows[2]).getByText("No plausible collaboration")).toBeInTheDocument();
+    expect(within(rows[2]).getByText("Next step needs definition")).toBeInTheDocument();
+    expect(within(rows[0]).getByRole("img", { name: "2 of 3" })).toBeInTheDocument();
+    expect(within(why).queryByText(/\d\/3/)).toBeNull();        // exact n/3 stays in Scoring method
   });
 });
 

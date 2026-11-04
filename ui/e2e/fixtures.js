@@ -153,7 +153,21 @@ export async function stubRuns(page) {
   // /api/my/searches, not /api/runs: lists became per-reviewer, and /api/runs is now the
   // admin-only whole-tenant view that no journey below reads.
   await page.route("**/api/my/searches", (route) => route.fulfill({ json: RUNS_FIXTURE }));
+  // The Database page's tabs count the reference catalogs, and those counts are whatever files the
+  // backend happens to have: pinned, or the grid's baseline would change with a catalog export.
+  await page.route("**/api/databases", (route) => route.fulfill({ json: DATABASES_FIXTURE }));
 }
+
+const DATABASES_FIXTURE = {
+  databases: [
+    { id: "applications", label: "Startup applications", count: 428, available: true },
+    { id: "tools", label: "Siemens tools", count: 2923, available: true },
+    { id: "xcelerator", label: "Xcelerator sellers", count: 500, available: true },
+    { id: "needs", label: "Department needs", count: 52, available: true },
+  ],
+  live: [{ id: "glassdollar", label: "GlassDollar", available: true, description: "" },
+    { id: "tracxn", label: "Tracxn", available: true, description: "" }],
+};
 
 /**
  * Pin the signed-in identity. Required before any screenshot, for the same reason as

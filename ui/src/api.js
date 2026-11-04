@@ -192,7 +192,7 @@ export const api = {
   // The reviewer's own list. `runs` is the same row shape but spans everyone, so it is
   // admin-only — a non-admin calling it gets a 403, by design.
   myRuns: () => request("/api/my/searches"),
-  runs: () => request("/api/runs"),
+  runs: (limit) => request(limit ? `/api/runs?limit=${limit}` : "/api/runs"),
   run: (id) => request(`/api/runs/${encodeURIComponent(id)}`),
   adminOverview: () => request("/api/admin/overview"),
   adminSearches: () => request("/api/admin/searches"),

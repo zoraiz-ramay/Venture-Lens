@@ -432,3 +432,32 @@ def test_deleting_someone_elses_view_does_nothing(db):
     store.save_view("oid-alice", "My view", ["a"], {})
     assert store.delete_view("oid-bob", "My view") is False
     assert len(store.list_views("oid-alice")) == 1
+
+
+def test_every_reviewer_is_listed_however_many_there_are(db):
+    """The table used to stop at ten, and a newcomer who has only signed in sorts last, so the
+    reviewer dropped was always the newest one."""
+    for i in range(12):
+        store.record_search({"oid": f"oid-{i}", "upn": f"r{i}@siemens.com"}, "x", company_name="X")
+    store.record_session({"oid": "oid-new", "upn": "new@siemens.com"})
+
+    oids = [r["oid"] for r in store.admin_overview()["per_user"]]
+    assert len(oids) == 13
+    assert oids[-1] == "oid-new"
+
+
+def test_each_reviewer_carries_the_companies_they_checked(db):
+    """Including one served from the database: the run is someone else's, the check is theirs."""
+    alice = {"oid": "oid-alice", "upn": "alice@siemens.com"}
+    bob = {"oid": "oid-bob", "upn": "bob@siemens.com"}
+    store.record_search(alice, "aeroview", company_name="Aeroview", served_from="fresh")
+    store.record_search(alice, "phena", company_name="Phena")
+    store.record_search(alice, "AEROVIEW", company_name="aeroview")          # same company twice
+    store.record_search(bob, "aeroview", company_name="Aeroview", served_from="cache")
+    store.record_search(bob, "typo", company_name="")                        # resolved to nothing
+    store.record_session({"oid": "oid-lurker", "upn": "lurker@siemens.com"})
+
+    rows = {r["oid"]: r for r in store.admin_overview()["per_user"]}
+    assert sorted(n.lower() for n in rows["oid-alice"]["company_names"]) == ["aeroview", "phena"]
+    assert rows["oid-bob"]["company_names"] == ["Aeroview"]
+    assert rows["oid-lurker"]["company_names"] == []

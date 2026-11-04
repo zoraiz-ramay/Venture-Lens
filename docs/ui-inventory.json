@@ -159,7 +159,9 @@
     },
     {
       "method": "runs",
-      "args": []
+      "args": [
+        "limit"
+      ]
     },
     {
       "method": "run",
@@ -628,6 +630,18 @@
       "css_classes": []
     },
     {
+      "path": "ui/src/components/ShowMore.jsx",
+      "lines": 32,
+      "exports": [
+        "useShowMore"
+      ],
+      "css_classes": [
+        "muted",
+        "show-more",
+        "tool-btn"
+      ]
+    },
+    {
       "path": "ui/src/components/TokenUsage.jsx",
       "lines": 136,
       "exports": [
@@ -662,7 +676,7 @@
     },
     {
       "path": "ui/src/components/UnverifiedTools.jsx",
-      "lines": 53,
+      "lines": 56,
       "exports": [
         "UnverifiedTools"
       ],
@@ -675,7 +689,7 @@
     },
     {
       "path": "ui/src/components/UnverifiedTools.test.jsx",
-      "lines": 29,
+      "lines": 42,
       "exports": [],
       "css_classes": []
     },
@@ -717,7 +731,7 @@
     },
     {
       "path": "ui/src/pages/Admin.jsx",
-      "lines": 366,
+      "lines": 264,
       "exports": [
         "Admin"
       ],
@@ -739,9 +753,28 @@
     },
     {
       "path": "ui/src/pages/Admin.test.jsx",
-      "lines": 204,
+      "lines": 276,
       "exports": [],
       "css_classes": []
+    },
+    {
+      "path": "ui/src/pages/AdminActivity.jsx",
+      "lines": 180,
+      "exports": [
+        "CompaniesEvaluated",
+        "RecentActivity",
+        "Reviewers",
+        "TopCompanies"
+      ],
+      "css_classes": [
+        "badge",
+        "dense",
+        "dtable",
+        "link-btn",
+        "muted",
+        "panel",
+        "tool-btn"
+      ]
     },
     {
       "path": "ui/src/pages/Alerts.jsx",
@@ -2227,7 +2260,7 @@
     "routes": 9,
     "api_methods": 46,
     "design_tokens": 89,
-    "jsx_files": 121,
-    "jsx_lines": 12866
+    "jsx_files": 123,
+    "jsx_lines": 13064
   }
 }

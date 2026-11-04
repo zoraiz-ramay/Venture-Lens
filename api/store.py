@@ -1582,7 +1582,7 @@ def _median(values: list[int]) -> int | None:
     return values[mid] if len(values) % 2 else (values[mid - 1] + values[mid]) // 2
 
 
-def admin_overview(recent_days: int = 30, top: int = 10) -> dict:
+def admin_overview(recent_days: int = 30, top: int = 200) -> dict:
     """Usage metrics for the admin dashboard. One connection, small aggregate queries."""
     since = (datetime.now(timezone.utc) - timedelta(days=recent_days)).isoformat(timespec="seconds")
     with _conn() as con:
@@ -1631,8 +1631,21 @@ def admin_overview(recent_days: int = 30, top: int = 10) -> dict:
                                           "companies": 0, "last_seen": ""})
             row["sign_ins"] = n
             row["last_sign_in"] = last_in
+        # The names each reviewer's searches resolved to, so the page can narrow "All companies
+        # evaluated" to one reviewer. From `searches`, not `runs`: a run belongs to whoever ran
+        # it first, but a reviewer served that run from the database still checked the company.
+        for oid, name in con.execute(
+                "SELECT user_oid, company_name FROM searches WHERE company_name<>'' "
+                "GROUP BY user_oid, LOWER(company_name) ORDER BY MAX(id) DESC").fetchall():
+            if oid in by_oid:
+                by_oid[oid].setdefault("company_names", []).append(name)
+        for row in by_oid.values():
+            row.setdefault("company_names", [])
+        # Not cut to `top`: the table is the list of who makes up the "Reviewers" count, and a
+        # cap here silently dropped every reviewer past the tenth (a newcomer who has only
+        # signed in sorts last, so it was always them). The page pages the rows instead.
         per_user = sorted(by_oid.values(),
-                          key=lambda r: (r["searches"], r["sign_ins"]), reverse=True)[:top]
+                          key=lambda r: (r["searches"], r["sign_ins"]), reverse=True)
     return {
         "window_days": recent_days,
         "sessions": {"total": sessions_total, "recent": sessions_recent},

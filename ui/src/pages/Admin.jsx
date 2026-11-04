@@ -7,6 +7,7 @@ import ErrorBox from "../components/ErrorBox.jsx";
 import UnverifiedTools from "../components/UnverifiedTools.jsx";
 import TokenUsage from "../components/TokenUsage.jsx";
 import { Loading, duration } from "../components/widgets.jsx";
+import { CompaniesEvaluated, RecentActivity, Reviewers, TopCompanies } from "./AdminActivity.jsx";
 
 /**
  * Usage across the whole tenant, for whoever is listed in ADMIN_UPNS.
@@ -154,6 +155,8 @@ export default function Admin() {
   const [admins, setAdmins] = useState(null);
   const [error, setError] = useState("");
   const [forbidden, setForbidden] = useState(false);
+  // The reviewer whose companies "All companies evaluated" is narrowed to (an oid), or null.
+  const [reviewerOid, setReviewerOid] = useState(null);
 
   const reloadAdmins = React.useCallback(
     () => api.adminList().then(setAdmins).catch((e) => setError(e.message)),
@@ -162,7 +165,7 @@ export default function Admin() {
 
   useEffect(() => {
     let cancelled = false;
-    Promise.all([api.adminOverview(), api.adminSearches(), api.runs(), api.adminList()])
+    Promise.all([api.adminOverview(), api.adminSearches(), api.runs(1000), api.adminList()])
       .then(([o, s, r, a]) => {
         if (cancelled) return;
         setOverview(o);
@@ -244,120 +247,15 @@ export default function Admin() {
           </div>
 
           <div className="grid2">
-            <div className="panel">
-              <h3>Reviewers</h3>
-              {overview.per_user.length === 0 ? (
-                <p className="muted" style={{ fontSize: 12 }}>Nobody has signed in yet.</p>
-              ) : (
-                <table className="dtable dense">
-                  <thead>
-                    <tr><th>Reviewer</th><th>Sign-ins</th><th>Searches</th><th>Companies</th>
-                      <th>Last sign-in</th></tr>
-                  </thead>
-                  <tbody>
-                    {overview.per_user.map((u) => (
-                      <tr key={u.oid} style={{ cursor: "default" }}>
-                        <td>{u.upn || u.oid}</td>
-                        <td>{u.sign_ins || 0}</td>
-                        {/* Someone who signed in and never searched is a real row now, so the
-                            search columns need an empty state rather than a misleading 0. */}
-                        <td>{u.searches || "—"}</td>
-                        <td>{u.companies || "—"}</td>
-                        <td>{(u.last_sign_in || "").slice(0, 16).replace("T", " ") || "—"}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              )}
-            </div>
-
-            <div className="panel">
-              <h3>Most-searched companies</h3>
-              {overview.top_companies.length === 0 ? (
-                <p className="muted" style={{ fontSize: 12 }}>Nothing searched yet.</p>
-              ) : (
-                <table className="dtable dense">
-                  <thead><tr><th>Company</th><th>Searches</th></tr></thead>
-                  <tbody>
-                    {overview.top_companies.map((c) => (
-                      // tabIndex + onKeyDown: a plain <tr onClick> has no keyboard path (UI-12).
-                      <tr key={c.company} tabIndex={0}
-                        onClick={() => nav(`/startup/new?name=${encodeURIComponent(c.company)}`)}
-                        onKeyDown={(e) => {
-                          if (e.key === "Enter" || e.key === " ") {
-                            e.preventDefault();
-                            nav(`/startup/new?name=${encodeURIComponent(c.company)}`);
-                          }
-                        }}>
-                        <td>{c.company}</td>
-                        <td>{c.searches}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              )}
-            </div>
+            <Reviewers rows={overview.per_user} selected={reviewerOid} onSelect={setReviewerOid} />
+            <TopCompanies rows={overview.top_companies} />
           </div>
 
-          <div className="panel">
-            <h3>All companies evaluated ({companies.length})</h3>
-            {companies.length === 0 ? (
-              <p className="muted" style={{ fontSize: 12 }}>No evaluations stored yet.</p>
-            ) : (
-              <div style={{ overflowX: "auto" }}>
-                <table className="dtable dense">
-                  <thead>
-                    <tr><th>Company</th><th>Pillar</th><th>Score</th><th>HQ</th><th>Evaluated</th></tr>
-                  </thead>
-                  <tbody>
-                    {companies.map((r) => (
-                      <tr key={r.id} tabIndex={0} onClick={() => nav(`/startup/${r.id}`)}
-                        onKeyDown={(e) => {
-                          if (e.key === "Enter" || e.key === " ") { e.preventDefault(); nav(`/startup/${r.id}`); }
-                        }}>
-                        <td>{r.company}</td>
-                        <td>{r.pillar}</td>
-                        <td>{r.final_score == null ? "—" : Math.round(r.final_score)}</td>
-                        <td>{r.hq || "—"}</td>
-                        <td>{(r.created_at || "").slice(0, 10)}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </div>
+          <CompaniesEvaluated companies={companies}
+            reviewer={overview.per_user.find((u) => u.oid === reviewerOid) || null}
+            onClear={() => setReviewerOid(null)} />
 
-          <div className="panel">
-            <h3>Recent activity ({searches?.length || 0})</h3>
-            {!searches?.length ? (
-              <p className="muted" style={{ fontSize: 12 }}>No searches recorded yet.</p>
-            ) : (
-              <div style={{ overflowX: "auto" }}>
-                <table className="dtable dense">
-                  <thead>
-                    <tr><th>When</th><th>Reviewer</th><th>Typed</th><th>Resolved to</th><th>Source</th><th>Took</th></tr>
-                  </thead>
-                  <tbody>
-                    {searches.map((s) => (
-                      <tr key={s.id} style={{ cursor: "default" }}>
-                        <td>{(s.created_at || "").slice(0, 16).replace("T", " ")}</td>
-                        <td>{s.user_upn || s.user_oid}</td>
-                        <td>{s.query}</td>
-                        <td>{s.company || "—"}</td>
-                        <td>
-                          <span className="badge">
-                            {s.served_from === "cache" ? "database" : "pipeline"}
-                          </span>
-                        </td>
-                        <td>{duration(s.duration_ms)}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </div>
+          <RecentActivity searches={searches} />
         </>
       )}
     </div>

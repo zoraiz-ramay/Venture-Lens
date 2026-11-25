@@ -39,9 +39,36 @@ _TOKEN_CACHE_PATH = os.path.join(tempfile.gettempdir(), "glassdollar_token_cache
 class GlassDollarError(RuntimeError):
     """Raised when the GlassDollar API cannot be reached or authenticated."""
 
+    def __init__(self, message: str = "", status_code: int | None = None):
+        super().__init__(message)
+        self.status_code = status_code
+
 
 class GlassDollarRateLimited(GlassDollarError):
     """A 429. Not retried: the quota is shared by every reviewer, and a retry spends more of it."""
+
+    def __init__(self, message: str = "", retry_after: float | None = None):
+        super().__init__(message, status_code=429)
+        self.retry_after = retry_after
+
+
+def _retry_after(r: requests.Response) -> float | None:
+    """Seconds until the window resets: the Retry-After header, else the body's retryAfter."""
+    for raw in (r.headers.get("Retry-After"), _json_field(r, "retryAfter")):
+        try:
+            if raw not in (None, ""):
+                return max(0.0, float(raw))
+        except (TypeError, ValueError):
+            continue
+    return None
+
+
+def _json_field(r: requests.Response, key: str):
+    try:
+        body = r.json()
+    except ValueError:
+        return None
+    return body.get(key) if isinstance(body, dict) else None
 
 
 class GlassDollarClient:
@@ -102,14 +129,11 @@ class GlassDollarClient:
             raise GlassDollarError(f"Could not reach GlassDollar token endpoint: {e}") from e
         if r.status_code == 429:
             # Rate-limited on the token endpoint. Surface the reset hint so the user can wait.
-            retry_after = ""
-            try:
-                retry_after = f" Retry in ~{int(float(r.json().get('retryAfter', 0)) / 60)} min."
-            except (ValueError, TypeError):
-                pass
-            raise GlassDollarError(
+            wait = _retry_after(r)
+            hint = f" Retry in ~{int(wait / 60)} min." if wait is not None else ""
+            raise GlassDollarRateLimited(
                 "GlassDollar token endpoint rate limit exceeded (it allows only a few token "
-                f"requests per window).{retry_after} The last good token is reused when possible.")
+                f"requests per window).{hint} The last good token is reused when possible.", retry_after=wait)
         if r.status_code != 200:
             raise GlassDollarError(
                 f"GlassDollar token request failed ({r.status_code}): {r.text[:200]}")
@@ -167,7 +191,7 @@ class GlassDollarClient:
                     self._token_expiry = 0.0
                 continue
             if r.status_code == 429:
-                raise GlassDollarRateLimited(f"GlassDollar {path} is rate-limited")
+                raise GlassDollarRateLimited(f"GlassDollar {path} is rate-limited", retry_after=_retry_after(r))
             if r.status_code >= 500 and attempt < max_attempts:
                 # transient server-side error (the search endpoint 500s intermittently) -> retry
                 last_timeout_err = GlassDollarError(
@@ -176,7 +200,7 @@ class GlassDollarClient:
                 continue
             if r.status_code != 200:
                 raise GlassDollarError(
-                    f"GlassDollar GET {path} failed ({r.status_code}): {r.text[:200]}")
+                    f"GlassDollar GET {path} failed ({r.status_code}): {r.text[:200]}", status_code=r.status_code)
             try:
                 return r.json()
             except ValueError as e:
@@ -221,6 +245,15 @@ class GlassDollarClient:
         resp = self._request("GET", f"/v1/companies/by-domain/{domain}")
         companies = resp.get("companies", []) or []
         return companies[0] if companies else None
+
+    def list_challenge_applications(self, challenge_id: int, limit: int = _PAGE_SIZE, offset: int = 0) -> list[dict]:
+        """One page of a challenge's applications, newest first."""
+        resp = self._request("GET", f"/v1/challenges/{int(challenge_id)}/applications",
+                             params={"limit": limit, "offset": offset})
+        apps = resp.get("applications")
+        if not isinstance(apps, list):
+            raise GlassDollarError("GlassDollar applications response had no applications array.")
+        return apps
 
 
 # ----------------------------------------------------------------------------- mapping helpers

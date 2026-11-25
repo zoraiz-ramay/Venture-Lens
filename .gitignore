@@ -9,6 +9,8 @@ data/runs.db
 # WAL sidecars — the cache enables journal_mode=WAL, which creates these next to the DB.
 data/runs.db-wal
 data/runs.db-shm
+# State of the daily applications refresh (api/applications_sync.py); the deployed copy lives in S3.
+data/glassdollar_applications_sync.json
 *.DS_Store
 .DS_Store
 ui/dist/

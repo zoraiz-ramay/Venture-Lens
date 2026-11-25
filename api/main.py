@@ -69,6 +69,7 @@ def _find_local_xlsx() -> str:
 
 _LOCAL_XLSX = _find_local_xlsx()
 _local_df: "pd.DataFrame | None" = None
+_local_df_mtime = 0.0
 
 # One-time, idempotent: populate the normalized entity tables from any runs saved
 # before the schema existed.
@@ -95,13 +96,18 @@ store.private_purge_expired()
 
 
 def _get_local_df() -> "pd.DataFrame | None":
-    global _local_df
+    global _local_df, _local_df_mtime
     if not _LOCAL_XLSX:
         return None
-    if _local_df is None:
+    # Re-read when the daily refresh (api/applications_sync.py) has replaced the file.
+    try:
+        mtime = os.path.getmtime(_LOCAL_XLSX)
+    except OSError:
+        return _local_df
+    if _local_df is None or mtime != _local_df_mtime:
         df = pd.read_excel(_LOCAL_XLSX).fillna("")
         df.columns = [str(c).strip() for c in df.columns]
-        _local_df = df
+        _local_df, _local_df_mtime = df, mtime
     return _local_df
 
 # Docs can be disabled in production deployments with API_DOCS=0.
@@ -168,6 +174,9 @@ from api.assessments import router as assessments_router
 app.include_router(assessments_router)
 from api.databases import router as databases_router
 app.include_router(databases_router)
+from api import applications_sync
+app.include_router(applications_sync.router)
+applications_sync.start()
 
 
 class EvaluateBody(BaseModel):

@@ -161,19 +161,14 @@
   font-family: -apple-system, "Segoe UI", "Inter", "Helvetica Neue", Arial, sans-serif;
 }
 
-/* Dark schema (index.html pins data-ix-color-schema="dark"). The full override lives in the
-   selector below; see its inline notes for why both the app tokens and the iX --si-sys-color-*
-   tokens are repainted together. */
+/* Dark schema (index.html pins data-ix-color-schema="dark"). The app's own tokens are
+   repainted in the selector below; iX's components keep iX's theme. */
 [data-ix-color-schema="dark"] {
   /* ---- Siemens brand dark palette (from the reference screenshot) ----
-     iX's stock dark schema is a neutral charcoal; this repaints it in the Siemens deep-blue +
-     teal identity. Two seams are driven at once, because the app reads colour from two places:
-       1. the app's own semantic tokens (--canvas, --surface, --text-N, --accent), consumed by
-          styles.css for every hand-styled surface, and
-       2. iX's own system tokens (--si-sys-color-*), which the iX components (IxCard, IxMenu,
-          IxApplicationHeader, IxButton, IxKpi, IxChip, IxInput, IxPill) render from internally.
-     The two are overridden together so a hand-styled panel and an IxCard next to it read as the
-     same surface. Literals are legal only here (scripts/ix_lint.mjs); every other file references
+     The app's own semantic tokens (--canvas, --surface, --text-N, --accent), consumed by
+     styles.css for every hand-styled surface, are repainted in the Siemens deep-blue + teal
+     identity. iX's components render from iX's own theme (see the note further down). Literals
+     are legal only here (scripts/ix_lint.mjs); every other file references
      these tokens. Siemens Sans is deliberately NOT named — it is licensed and unbundled, and
      naming it would make the visual baselines machine-dependent (see the :root note above). */
 
@@ -208,36 +203,12 @@
   --ai: #19d3d3;
   --ai-soft: rgba(0, 204, 204, 0.14);
 
-  /* Active rail item: a teal tint behind the selected menu item (the reference shell shows the
-     current destination teal-highlighted, not grey). Meant to override iX's selected menu-item
-     background (--si-sys-color-background-0, the same grey as a card, which reads as "no selection"
-     on dark). iX 6 renamed it from --theme-nav-item-primary--background--selected. Like the block
-     below it does not currently win: ix-menu-item declares this property on its own :host. */
-  --ix-menu-item--background--primary--selected: rgba(0, 204, 204, 0.14);
-
-  /* iX system tokens — meant to make the iX components match the surfaces above.
-     NOTE: iX declares its theme on [data-ix-theme=community][data-ix-color-schema=dark], which is
-     more specific than this selector, so iX's own values win and these do not take effect (the same
-     was true of the --theme-color-* names under iX 5). Kept so the intent survives; raise this
-     selector's specificity only together with a deliberate re-baseline of the screenshots.
-     background-0 is the elevated component surface (cards/menu/header), background-1 the recessed one. */
-  --si-sys-color-background-0: #23233c;
-  --si-sys-color-background-hover: #2a2a48;
-  --si-sys-color-background-selected: #2a2a48;
-  --si-sys-color-background-1: #000028;
-  --si-sys-color-background-2: #23233c;
-  --si-sys-color-border-4: #40405e;
-  --si-sys-color-border-3: #7d8099;
-  --si-sys-color-text-primary: #fff;
-  --si-sys-color-text-secondary: #b3b3be;
-  --si-sys-color-text-disabled: #8e8ea0;
-  --si-sys-color-background-accent: #0cc;
-  --si-sys-color-background-accent-hover: #00ffb9;
-  --si-sys-color-background-accent-active: #00b3b3;
-  --si-sys-color-text-on-accent: #000028;
-  --si-sys-color-background-success: #28bf66;
-  --si-sys-color-background-caution: #e5a500;
-  --si-sys-color-background-danger: #d72339;
+  /* iX components take their colours from iX's own community-dark theme, unaltered: the app
+     follows the iX design and repaints only its own surfaces (the tokens above). An earlier
+     block here re-declared iX's tokens, but iX's theme selector
+     ([data-ix-theme][data-ix-color-schema]) outranks this one, so it never took effect and was
+     removed. To restyle one iX component, set its documented --ix-<component>--* property on
+     that component, never iX's --si-sys-* tokens. */
 
   /* pillar ramp (kept from MIG-01/X-06): bright hue-text on opaque dark tints of the same hue,
      opaque so the ratio never depends on the canvas beneath. Measured with the X-06 algorithm:

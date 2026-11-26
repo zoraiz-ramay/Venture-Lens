@@ -205,6 +205,10 @@ export const api = {
     request("/api/admin/admins", { method: "POST", body: { upn, note } }),
   adminRevoke: (upn) =>
     request(`/api/admin/admins/${encodeURIComponent(upn)}`, { method: "DELETE" }),
+  adminPartnerKeys: () => request("/api/admin/partner-keys"),
+  adminCreatePartnerKey: (name) => request("/api/admin/partner-keys", { method: "POST", body: { name } }),
+  adminRevokePartnerKey: (id) =>
+    request(`/api/admin/partner-keys/${encodeURIComponent(id)}`, { method: "DELETE" }),
   views: () => request("/api/my/views"),
   saveView: (name, columns, filters) =>
     request("/api/my/views", { method: "POST", body: { name, columns, filters } }),

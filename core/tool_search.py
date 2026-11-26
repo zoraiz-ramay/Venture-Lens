@@ -28,6 +28,7 @@ so "predict failures" missed a pitch that said "anomaly detection on machine dat
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 import os
@@ -161,30 +162,58 @@ def load_index(catalog: dict, model: str, dims: int) -> Index | None:
 
 
 def build_index(catalog: dict, llm, batch: int = 100) -> Index:
-    """Embed every catalog entry and store the index. Run by scripts/build_tool_index.py."""
+    """Embed every catalog entry and store the index. Run by scripts/build_tool_index.py and by the
+    daily applications refresh. An entry whose text is unchanged since the last build for this model
+    keeps its vector, so a refresh embeds only what is new."""
     import numpy as np
     model, dims = llm.embedding_model(), _dims()
     if not model:
         raise RuntimeError("this provider has no embedding model (set EMBEDDING_MODEL)")
     entries = catalog["entries"]
-    rows = []
-    for start in range(0, len(entries), batch):
-        chunk = entries[start:start + batch]
-        vectors = llm.embed([_text_for(catalog)(e) for e in chunk], dims=dims, cache=False)
+    texts = [_text_for(catalog)(e) for e in entries]
+    hashes = [hashlib.sha256(t.encode("utf-8")).hexdigest()[:20] for t in texts]
+    previous = _previous_vectors(catalog, model, dims)
+    rows = [previous.get(h) for h in hashes]
+    todo = [i for i, r in enumerate(rows) if r is None]
+    for start in range(0, len(todo), batch):
+        chunk = todo[start:start + batch]
+        vectors = llm.embed([texts[i] for i in chunk], dims=dims, cache=False)
         if vectors is None or len(vectors) != len(chunk):
             raise RuntimeError(f"embedding failed at entry {start}: {llm.last_error}")
-        rows.extend(vectors)
-        log.info("[tool_search] embedded %d/%d", min(start + batch, len(entries)), len(entries))
+        for i, v in zip(chunk, vectors):
+            rows[i] = v
+        log.info("[tool_search] embedded %d/%d new", min(start + batch, len(todo)), len(todo))
     matrix = _normalise(np.asarray(rows, dtype="float32"))
     _dir(catalog).mkdir(parents=True, exist_ok=True)
     vec_path, meta_path = _paths(catalog, model)
-    np.save(vec_path, matrix.astype("float16"))
     meta = {"model": model, "dims": dims, "checksum": catalog["checksum"], "count": len(entries),
-            "names": [e["name"] for e in entries]}
-    meta_path.write_text(json.dumps(meta, ensure_ascii=False), encoding="utf-8")
+            "names": [e["name"] for e in entries], "hashes": hashes}
+    # Vectors first: a reader takes the meta as the commit, so it never pairs new meta with old vectors.
+    tmp_vec, tmp_meta = vec_path.with_name(vec_path.name + ".tmp"), meta_path.with_name(meta_path.name + ".tmp")
+    with open(tmp_vec, "wb") as f:
+        np.save(f, matrix.astype("float16"))
+    os.replace(tmp_vec, vec_path)
+    tmp_meta.write_text(json.dumps(meta, ensure_ascii=False), encoding="utf-8")
+    os.replace(tmp_meta, meta_path)
     with _lock:
         _loaded.clear()
     return Index(meta["names"], matrix, meta)
+
+
+def _previous_vectors(catalog: dict, model: str, dims: int) -> dict:
+    """text hash -> vector from the stored index for this model, whatever catalog it was built for."""
+    vec_path, meta_path = _paths(catalog, model)
+    try:
+        import numpy as np
+        meta = json.loads(meta_path.read_text(encoding="utf-8"))
+        if (meta.get("model"), meta.get("dims")) != (model, dims) or not meta.get("hashes"):
+            return {}
+        vectors = np.load(vec_path).astype("float32")
+        if len(vectors) != len(meta["hashes"]):
+            return {}
+        return dict(zip(meta["hashes"], vectors))
+    except (OSError, ValueError, KeyError):
+        return {}
 
 
 def _dims() -> int:

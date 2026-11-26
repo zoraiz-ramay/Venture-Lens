@@ -11,7 +11,8 @@ word matching (and says so) when they do not — so a stale index is never used 
 
 Tools: about 2,900 short texts, in batches of 100, roughly a minute. Xcelerator: 500 sellers.
 Needs: the ~50 capabilities in Startup_Evaluator_Departmental_Requirements.xlsx, a few seconds.
-Applications: the ~430 rows of glassdollar_applications.xlsx, a few seconds.
+Applications: the ~750 rows of glassdollar_applications.xlsx, a few seconds. On the deployed app the
+daily refresh (api/applications_sync.py) rebuilds this one itself, embedding only new applications.
 
 Usage:
     py -3 scripts/build_tool_index.py                       # tools

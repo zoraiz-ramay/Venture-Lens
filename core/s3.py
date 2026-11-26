@@ -142,6 +142,31 @@ def fetch_data_file(s3_key: str, local_path: str) -> str:
         return ""
 
 
+def download_data_file(s3_key: str, local_path: str) -> bool:
+    """Download ``s3_key`` to ``local_path``, replacing any local copy. False when absent or unavailable."""
+    if not _available():
+        return False
+    try:
+        pathlib.Path(local_path).parent.mkdir(parents=True, exist_ok=True)
+        _client().download_file(S3_BUCKET, s3_key, local_path)
+        return True
+    except Exception as exc:
+        log.debug("S3 download failed for %s: %s", s3_key, exc)
+        return False
+
+
+def upload_data_file(local_path: str, s3_key: str) -> bool:
+    if not _available():
+        return False
+    try:
+        _client().upload_file(local_path, S3_BUCKET, s3_key)
+        log.info("Uploaded %s -> s3://%s/%s", local_path, S3_BUCKET, s3_key)
+        return True
+    except Exception as exc:
+        log.error("S3 upload failed for %s: %s", s3_key, exc)
+        return False
+
+
 def presigned_url(basename: str, expiry: int = 3600) -> str:
     """Generate a pre-signed download URL for a PDF in S3."""
     if not _available():

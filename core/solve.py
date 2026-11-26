@@ -135,26 +135,39 @@ def _glassdollar_candidates(keywords: list[str], limit_per_kw: int = 5) -> list[
 
 
 
-def _web_candidates(keywords: list[str], llm: LLMClient) -> list[dict]:
+def _web_hits(keywords: list[str], max_results: int = 5) -> list[dict]:
     queries = {f"kw_{i}": f"startup {kw} solution company" for i, kw in enumerate(keywords[:6])}
-    results = _ddg_many(queries, max_results=5)
-    hits = [h for hs in results.values() for h in (hs or [])]
+    results = _ddg_many(queries, max_results=max_results)
+    return [h for hs in results.values() for h in (hs or [])]
+
+
+def _companies_from_hits(hits: list[dict], llm: LLMClient, chars: int = 7000,
+                         limit: int = 15) -> list[dict] | None:
+    """Startups the model names in the results, or None when it gave no usable answer."""
+    text = "\n".join(f"- {h.get('title','')} :: {h.get('body','')} :: {h.get('href','')}"
+                     for h in hits)[:chars]
+    prompt = ("From the web search results below, extract the STARTUP COMPANIES mentioned "
+              "(company names, not articles or lists). For each give a one-line description "
+              "based only on the results, and the most likely website URL from the results.\n\n"
+              f"RESULTS:\n{text}\n\n"
+              'Return ONLY JSON: {"companies": [{"name":"","description":"","website":""}]}')
+    data = LLMClient.parse_json(llm.complete(prompt, max_tokens=900, reasoning="none"))
+    if not (data and isinstance(data.get("companies"), list)):
+        return None
+    return [{"name": str(c.get("name", "")).strip(), "source": "web",
+             "description": str(c.get("description", ""))[:400],
+             "website": str(c.get("website", ""))}
+            for c in data["companies"] if isinstance(c, dict) and str(c.get("name", "")).strip()][:limit]
+
+
+def _web_candidates(keywords: list[str], llm: LLMClient) -> list[dict]:
+    hits = _web_hits(keywords)
     if not hits:
         return []
     if llm.available:
-        text = "\n".join(f"- {h.get('title','')} :: {h.get('body','')} :: {h.get('href','')}"
-                         for h in hits)[:7000]
-        prompt = ("From the web search results below, extract the STARTUP COMPANIES mentioned "
-                  "(company names, not articles or lists). For each give a one-line description "
-                  "based only on the results, and the most likely website URL from the results.\n\n"
-                  f"RESULTS:\n{text}\n\n"
-                  'Return ONLY JSON: {"companies": [{"name":"","description":"","website":""}]}')
-        data = LLMClient.parse_json(llm.complete(prompt, max_tokens=900, reasoning="none"))
-        if data and isinstance(data.get("companies"), list):
-            return [{"name": str(c.get("name", "")).strip(), "source": "web",
-                     "description": str(c.get("description", ""))[:400],
-                     "website": str(c.get("website", ""))}
-                    for c in data["companies"] if isinstance(c, dict) and str(c.get("name", "")).strip()][:15]
+        found = _companies_from_hits(hits, llm)
+        if found is not None:
+            return found
     # offline: treat non-social result domains as candidate companies
     out, seen = [], set()
     for h in hits:
@@ -570,3 +583,66 @@ def shortlist_facts(result: dict, ids: list[str] | None = None, limit: int = 60)
             add(f"{c['name']} — {_FACT_LABELS.get(key, key)} (from {_SOURCE_NAMES.get(fact.get('source'), fact.get('source'))}): "
                 f"{_short(fact.get('value'), 220)}", fact.get("url", ""))
     return facts
+
+
+# ----------------------------------------------------------------- partner research
+# An external platform's research topic -> the few startups the public web shows working on it
+# (api/partner.py). Only the web is read: applications, Tracxn and stored evaluations belong to
+# Siemens or to a reviewer, never to a partner, and a partner's topic is not filed as a challenge.
+PARTNER_LIMIT = 10
+_HOST = re.compile(r"^https?://(?:www\.)?([^/:?#]+)", re.I)
+
+
+def _host(url) -> str:
+    m = _HOST.match(str(url or "").strip())
+    return m.group(1).casefold() if m else ""
+
+
+def _grounded(candidate: dict, hits: list[dict]) -> dict | None:
+    """The candidate described by the results that name it, or None when none does.
+
+    The description is a result's own snippet, so the quote ``rank`` must find in it is web text,
+    not the model's paraphrase. A website is kept only when a result links to that very site.
+    """
+    name = candidate["name"]
+    if len(name) < 3:
+        return None
+    named = re.compile(rf"(?<!\w){re.escape(name)}(?!\w)", re.I)
+    naming = [h for h in hits if named.search(f"{h.get('title', '')} {h.get('body', '')}")]
+    if not naming:
+        return None
+    site = _host(candidate.get("website"))
+    linked = bool(site) and not any(s in site for s in _SOCIAL) and any(_host(h["href"]) == site for h in hits)
+    if linked:
+        naming.sort(key=lambda h: _host(h["href"]) != site)      # the company's own page describes it best
+    return {"name": name, "source": "web", "description": _short(naming[0].get("body"), 600),
+            "website": f"https://{site}" if linked else "",
+            "sources": list(dict.fromkeys(h["href"] for h in naming))[:3]}
+
+
+def research_topic(topic: str, llm: LLMClient, limit: int = PARTNER_LIMIT) -> dict:
+    """Up to ``limit`` startups the web shows working on ``topic``, each with the results it rests on
+    and its profile Overview (core.profile.overview).
+
+    Strong and good matches come first; a "possible" one (same field, fit unconfirmed) only fills
+    the list, and its ``match`` says so.
+    """
+    from .profile import overview
+    topic = _short(topic, 500)
+    interpretation = interpret(topic, llm)
+    hits = [h for h in _web_hits(interpretation["keywords"][:6], max_results=8)
+            if str(h.get("href", "")).startswith(("https://", "http://"))]
+    found = _companies_from_hits(hits, llm, chars=24000, limit=30) if hits and llm.available else None
+    candidates = [g for g in (_grounded(c, hits) for c in _merge(found or [], set())) if g]
+    picked = rank(topic, candidates, llm)[:limit]
+    with concurrent.futures.ThreadPoolExecutor(max_workers=max(1, len(picked))) as pool:
+        futures = [pool.submit(copy_context().run, overview, c["name"], llm, c["website"], c["description"])
+                   for c in picked]
+        overviews = [f.result() for f in futures]
+    results = []
+    for c, ov in zip(picked, overviews):
+        site = ov.pop("website", None)
+        results.append({"name": c["name"], "website": c["website"] or site, "description": c["description"],
+                        "match": c["band"], "why_relevant": c.get("reason", ""),
+                        "evidence_quote": c.get("quote") or None, "sources": c["sources"], "overview": ov})
+    return {"topic": topic, "searched": len(hits), "considered": len(candidates), "results": results}

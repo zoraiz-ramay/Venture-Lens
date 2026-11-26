@@ -46,8 +46,13 @@ RATE_EXPENSIVE = (int(os.getenv("RATE_LIMIT_EXPENSIVE", "10")), 60.0)
 # (Honouring X-Forwarded-For would give each user their own bucket, but that header is
 # caller-supplied and trusting it needs the proxy hop count pinned down first.)
 RATE_AUTH = (int(os.getenv("RATE_LIMIT_AUTH", "300")), 60.0)
+# Per partner key; the daily quota is each key's own (api/partner.py).
+RATE_PARTNER = (int(os.getenv("RATE_LIMIT_PARTNER", "10")), 60.0)
 _EXPENSIVE_PATHS = ("/api/evaluate", "/api/solve", "/api/ask")
 _AUTH_PATHS = ("/api/auth/login", "/api/auth/callback", "/api/auth/me", "/api/auth/logout")
+# External platforms, authenticated by API key and nothing else: a session cookie is not read
+# here, and a partner key opens nothing outside this prefix.
+PARTNER_PREFIX = "/api/partner/"
 
 # Reachable without a session. Everything else under /api requires one.
 #   - login/callback are how you *get* a session.
@@ -85,6 +90,8 @@ class SecurityMiddleware(BaseHTTPMiddleware):
     def _rate_limited(self, identity: str, path: str) -> bool:
         if path in _AUTH_PATHS:
             limit, window, bucket = *RATE_AUTH, "auth"
+        elif path.startswith(PARTNER_PREFIX):
+            limit, window, bucket = *RATE_PARTNER, "partner"
         elif path in _EXPENSIVE_PATHS:
             limit, window, bucket = *RATE_EXPENSIVE, "expensive"
         else:
@@ -109,6 +116,9 @@ class SecurityMiddleware(BaseHTTPMiddleware):
         path = request.url.path
         client_ip = request.client.host if request.client else "unknown"
         guarded = path.startswith("/api") or path in _DOCS_PATHS
+
+        if path.startswith(PARTNER_PREFIX):
+            return await self._partner(request, call_next, client_ip)
 
         if guarded:
             sid = request.cookies.get(SESSION_COOKIE, "")
@@ -153,6 +163,24 @@ class SecurityMiddleware(BaseHTTPMiddleware):
 
         response = await call_next(request)
         return self._finish(response)
+
+    async def _partner(self, request: Request, call_next, client_ip: str):
+        """API-key auth for external platforms. No CSRF check: the key is a header the caller
+        sets on purpose, not a credential a browser attaches by itself."""
+        from api import store
+        scheme, _, raw = request.headers.get("authorization", "").partition(" ")
+        key = store.partner_key_for(raw.strip()) if scheme.lower() == "bearer" else None
+        identity = f"partner:{key['id']}" if key else f"ip:{client_ip}"
+        if self._rate_limited(identity, request.url.path):
+            return self._finish(JSONResponse(
+                {"detail": "Rate limit exceeded — slow down.", "code": "rate_limited"},
+                status_code=429, headers={"Retry-After": "60"}))
+        if key is None:
+            return self._finish(JSONResponse(
+                {"detail": "Missing, invalid or revoked API key.", "code": "invalid_api_key"},
+                status_code=401, headers={"WWW-Authenticate": "Bearer"}))
+        request.scope.setdefault("state", {})["partner"] = key
+        return self._finish(await call_next(request))
 
     @staticmethod
     def _csrf_ok(request: Request, record: dict) -> bool:

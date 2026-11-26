@@ -882,7 +882,8 @@ def _recheck_programs(prof: dict, row: pd.Series, company: str,
             [p for p in found if str(p.get("name", "")).strip().lower() != company_l])
 
 
-def _recover_headline_facts(prof: dict, company: str, row: pd.Series, llm: LLMClient) -> None:
+def _recover_headline_facts(prof: dict, company: str, row: pd.Series, llm: LLMClient,
+                            results: dict | None = None) -> None:
     """Second-pass recall net for founded_year / employees / funding, like _recover_founders.
 
     All three live on aggregator pages (LinkedIn "Company size 2-10 employees", CB Insights
@@ -900,13 +901,16 @@ def _recover_headline_facts(prof: dict, company: str, row: pd.Series, llm: LLMCl
         return
     hint = _site_hint(row)
     q = f"{company} {hint}".strip() if hint else company
-    corpus = _corpus(_ddg_many({
+    found = _ddg_many({
         "h1": f"{q} linkedin company size employees",
         "h2": f"{q} crunchbase pitchbook cbinsights company profile founded",
         "h3": f"{q} founded in year headquarters about the company",
         "h4": f"{q} crunchbase pitchbook funding rounds total raised",
         "h5": f"{q} pre-seed seed series A investment announcement",
-    }, max_results=5, overall_timeout=25.0))
+    }, max_results=5, overall_timeout=25.0)
+    if results is not None:
+        results.update(found)
+    corpus = _corpus(found)
     if not corpus:
         return
     # A name-based search for a small startup returns near-namesakes (Phena -> FENA Holdings,
@@ -949,6 +953,7 @@ def _recover_headline_facts(prof: dict, company: str, row: pd.Series, llm: LLMCl
         # "a small team", which is not a fact a downstream consumer can use.
         if emp and re.fullmatch(r"[\d,]+(\s*[-–]\s*[\d,]+)?\+?", emp):
             prof["employees"] = emp
+            prof["employees_source"] = _clean_source_url(data.get("employees_source"))
     if need_funding:
         fund = str(data.get("funding") or "").strip()
         # Must name a stage or an amount; "raised funding" on its own is not a fact.
@@ -1522,6 +1527,32 @@ def _extract_links(company: str, row: pd.Series, *result_maps) -> dict:
             out["linkedin_size_band"] = band.group(1).strip()
             out["linkedin_size_source"] = out.get("linkedin_url") or _clean_source_url(hit.get("href"))
             break
+    return out
+
+
+_OVERVIEW_FACTS = (("headquarters", "hq"), ("founded_year", "founded_year"),
+                   ("employees", "employees"), ("funding", "funding"))
+
+
+def overview(company: str, llm: LLMClient, website: str = "", description: str = "") -> dict:
+    """The profile Overview's facts for one company, each with the search result it came from.
+
+    One headline recall wave and one extraction call. Model memory is never asked: a fact whose
+    cited source is not one of the results searched here is dropped, and so is one with none.
+    """
+    row = pd.Series({"company_name": company, "website": website, "short_description": description})
+    prof: dict = {}
+    results: dict = {}
+    _recover_headline_facts(prof, company, row, llm, results=results)
+    searched = {str(h.get("href", "")) for h in _iter_hits([results])}
+    out: dict = {}
+    for key, field in _OVERVIEW_FACTS:
+        value, source = str(prof.get(field) or "").strip(), str(prof.get(f"{field}_source") or "")
+        out[key] = {"value": value, "source": source} if value and source in searched else None
+    links = _extract_links(company, row, results)
+    out["website"] = website or links.get("website") or None
+    out["linkedin_url"] = links.get("linkedin_url") or None
+    out["crunchbase_url"] = links.get("crunchbase_url") or None
     return out
 
 

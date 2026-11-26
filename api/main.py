@@ -177,6 +177,9 @@ app.include_router(databases_router)
 from api import applications_sync
 app.include_router(applications_sync.router)
 applications_sync.start()
+from api import partner
+app.include_router(partner.router)
+app.include_router(partner.admin_router)
 
 
 class EvaluateBody(BaseModel):

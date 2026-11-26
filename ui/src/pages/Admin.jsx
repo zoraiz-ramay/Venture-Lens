@@ -6,6 +6,7 @@ import { api } from "../api.js";
 import ErrorBox from "../components/ErrorBox.jsx";
 import UnverifiedTools from "../components/UnverifiedTools.jsx";
 import TokenUsage from "../components/TokenUsage.jsx";
+import PartnerKeys from "../components/PartnerKeys.jsx";
 import { Loading, duration } from "../components/widgets.jsx";
 import { CompaniesEvaluated, RecentActivity, Reviewers, TopCompanies } from "./AdminActivity.jsx";
 
@@ -224,6 +225,7 @@ export default function Admin() {
       {!overview && !error && <Loading text="Loading usage…" />}
 
       {admins && <Administrators data={admins} onChange={reloadAdmins} />}
+      {admins && <PartnerKeys />}
       {admins && <UnverifiedTools />}
       {admins && <TokenUsage />}
 

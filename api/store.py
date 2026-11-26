@@ -12,10 +12,12 @@ restarts and redeployments.
 from __future__ import annotations
 
 import atexit
+import hashlib
 import json
 import logging
 import os
 import pathlib
+import secrets
 import shutil
 import sqlite3
 import threading
@@ -557,6 +559,30 @@ CREATE TABLE IF NOT EXISTS private_aliases (
     PRIMARY KEY (user_oid, alias)
 );
 CREATE INDEX IF NOT EXISTS idx_private_runs_user ON private_runs(user_oid, created_at);
+-- ---------------- partner API keys (api/partner.py) ----------------
+-- Only the SHA-256 of a key is kept: the key itself is shown once, at creation, and a copy of
+-- this database cannot be used to call the API. `prefix` is what an admin recognises a key by.
+CREATE TABLE IF NOT EXISTS partner_keys (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    key_hash    TEXT NOT NULL UNIQUE,
+    prefix      TEXT NOT NULL,
+    name        TEXT NOT NULL,
+    daily_limit INTEGER NOT NULL,
+    created_by  TEXT NOT NULL,
+    created_at  TEXT NOT NULL,
+    revoked_at  TEXT
+);
+CREATE TABLE IF NOT EXISTS partner_usage (
+    key_id INTEGER NOT NULL,
+    day    TEXT NOT NULL,                 -- UTC date
+    count  INTEGER NOT NULL DEFAULT 0,    -- researched calls, charged to the quota
+    cached INTEGER NOT NULL DEFAULT 0,    -- calls answered from the cache, free
+    llm_calls     INTEGER NOT NULL DEFAULT 0,
+    input_tokens  INTEGER NOT NULL DEFAULT 0,
+    output_tokens INTEGER NOT NULL DEFAULT 0,
+    total_tokens  INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (key_id, day)
+);
 """
 
 
@@ -600,6 +626,12 @@ def _conn() -> sqlite3.Connection:
         con.execute("ALTER TABLE searches ADD COLUMN duration_ms INTEGER")
     except sqlite3.OperationalError:
         pass
+    # partner_usage existed for a day with only `count`.
+    for col in ("cached", "llm_calls", "input_tokens", "output_tokens", "total_tokens"):
+        try:
+            con.execute(f"ALTER TABLE partner_usage ADD COLUMN {col} INTEGER NOT NULL DEFAULT 0")
+        except sqlite3.OperationalError:
+            pass
     return con
 
 
@@ -616,7 +648,9 @@ WEB_CACHE_TTL_DAYS = float(os.getenv("WEB_CACHE_TTL_DAYS", "7"))
 # Whether a Siemens catalog tool exists is not evidence about a startup and does not go stale in a
 # week: at the shared 7 days every tool cited across the corpus was searched again weekly, one
 # gateway web search each, inside whichever evaluation cited it first.
-_KIND_TTL_DAYS = {"tool_check": float(os.getenv("TOOL_CHECK_TTL_DAYS", "180"))}
+_KIND_TTL_DAYS = {"tool_check": float(os.getenv("TOOL_CHECK_TTL_DAYS", "180")),
+                  # A partner topic's answer (api/partner.py), shared by every partner who asks it.
+                  "partner_search": float(os.getenv("PARTNER_CACHE_TTL_DAYS", "1"))}
 _cache_lock = threading.Lock()
 
 
@@ -1879,3 +1913,109 @@ def revoke_admin(upn: str) -> bool:
     if removed:
         _upload_to_s3()
     return removed
+
+
+# ------------------------------------------------------------------ partner API keys
+
+PARTNER_KEY_PREFIX = "vlp_"
+
+
+def _partner_hash(raw: str) -> str:
+    return hashlib.sha256(raw.encode()).hexdigest()
+
+
+def _today() -> str:
+    return datetime.now(timezone.utc).date().isoformat()
+
+
+def create_partner_key(name: str, created_by: str, daily_limit: int) -> tuple[str, dict]:
+    """A new key and its row. The key is returned here and never again."""
+    raw = PARTNER_KEY_PREFIX + secrets.token_urlsafe(32)
+    row = {"name": str(name).strip()[:80], "prefix": raw[:12], "daily_limit": int(daily_limit),
+           "created_by": str(created_by or "").strip().lower(), "created_at": _now(), "revoked_at": None}
+    with _conn() as con:
+        cur = con.execute(
+            "INSERT INTO partner_keys (key_hash, prefix, name, daily_limit, created_by, created_at) "
+            "VALUES (?,?,?,?,?,?)",
+            (_partner_hash(raw), row["prefix"], row["name"], row["daily_limit"], row["created_by"], row["created_at"]))
+        row["id"] = cur.lastrowid
+    _upload_to_s3()
+    return raw, row
+
+
+def list_partner_keys() -> list[dict]:
+    """Every key with today's and all-time usage. Never the hash."""
+    with _conn() as con:
+        rows = con.execute(
+            "SELECT k.id, k.prefix, k.name, k.daily_limit, k.created_by, k.created_at, k.revoked_at, "
+            "COALESCE(SUM(CASE WHEN u.day = ? THEN u.count END), 0), "
+            "COALESCE(SUM(CASE WHEN u.day = ? THEN u.cached END), 0), "
+            "COALESCE(SUM(CASE WHEN u.day = ? THEN u.total_tokens END), 0), "
+            "COALESCE(SUM(u.count), 0), COALESCE(SUM(u.cached), 0), COALESCE(SUM(u.llm_calls), 0), "
+            "COALESCE(SUM(u.input_tokens), 0), COALESCE(SUM(u.output_tokens), 0), COALESCE(SUM(u.total_tokens), 0) "
+            "FROM partner_keys k LEFT JOIN partner_usage u ON u.key_id = k.id GROUP BY k.id ORDER BY k.id",
+            (_today(),) * 3).fetchall()
+    return [{"id": r[0], "prefix": r[1], "name": r[2], "daily_limit": r[3], "created_by": r[4],
+             "created_at": r[5], "revoked_at": r[6], "used_today": r[7], "cached_today": r[8],
+             "tokens_today": r[9], "total": {"calls": r[10], "cached_calls": r[11], "llm_calls": r[12],
+                                             "input_tokens": r[13], "output_tokens": r[14],
+                                             "total_tokens": r[15]}} for r in rows]
+
+
+def revoke_partner_key(key_id: int) -> bool:
+    with _conn() as con:
+        removed = con.execute("UPDATE partner_keys SET revoked_at=? WHERE id=? AND revoked_at IS NULL",
+                              (_now(), int(key_id))).rowcount > 0
+    if removed:
+        _upload_to_s3()
+    return removed
+
+
+def partner_key_for(raw: str) -> dict | None:
+    """The active key matching ``raw``, or None."""
+    if not str(raw or "").startswith(PARTNER_KEY_PREFIX):
+        return None
+    with _conn() as con:
+        r = con.execute("SELECT id, name, daily_limit FROM partner_keys WHERE key_hash=? AND revoked_at IS NULL",
+                        (_partner_hash(raw),)).fetchone()
+    return {"id": r[0], "name": r[1], "daily_limit": r[2]} if r else None
+
+
+def partner_consume(key_id: int, daily_limit: int) -> int | None:
+    """Count one request against today's quota: the new count, or None when it is spent.
+
+    Not uploaded per request, like the web cache: the rows ride along on the next upload.
+    """
+    day = _today()
+    with _conn() as con:
+        con.execute("PRAGMA busy_timeout=5000")
+        con.execute("INSERT OR IGNORE INTO partner_usage (key_id, day, count) VALUES (?,?,0)", (key_id, day))
+        if not con.execute("UPDATE partner_usage SET count = count + 1 WHERE key_id=? AND day=? AND count < ?",
+                           (key_id, day, int(daily_limit))).rowcount:
+            return None
+        return con.execute("SELECT count FROM partner_usage WHERE key_id=? AND day=?", (key_id, day)).fetchone()[0]
+
+
+def partner_used_today(key_id: int) -> int:
+    with _conn() as con:
+        row = con.execute("SELECT count FROM partner_usage WHERE key_id=? AND day=?", (key_id, _today())).fetchone()
+    return row[0] if row else 0
+
+
+def partner_refund(key_id: int) -> None:
+    with _conn() as con:
+        con.execute("PRAGMA busy_timeout=5000")
+        con.execute("UPDATE partner_usage SET count = MAX(count - 1, 0) WHERE key_id=? AND day=?", (key_id, _today()))
+
+
+def partner_record(key_id: int, *, cached: bool = False, usage: dict | None = None) -> None:
+    """Add a free cached call, or a researched call's model usage, to today's row."""
+    u = usage or {}
+    with _conn() as con:
+        con.execute("PRAGMA busy_timeout=5000")
+        con.execute("INSERT OR IGNORE INTO partner_usage (key_id, day) VALUES (?,?)", (key_id, _today()))
+        con.execute("UPDATE partner_usage SET cached = cached + ?, llm_calls = llm_calls + ?, "
+                    "input_tokens = input_tokens + ?, output_tokens = output_tokens + ?, "
+                    "total_tokens = total_tokens + ? WHERE key_id=? AND day=?",
+                    (int(cached), int(u.get("calls", 0)), int(u.get("input_tokens", 0)),
+                     int(u.get("output_tokens", 0)), int(u.get("total_tokens", 0)), key_id, _today()))

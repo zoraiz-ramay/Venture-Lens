@@ -213,6 +213,22 @@
       ]
     },
     {
+      "method": "adminPartnerKeys",
+      "args": []
+    },
+    {
+      "method": "adminCreatePartnerKey",
+      "args": [
+        "name"
+      ]
+    },
+    {
+      "method": "adminRevokePartnerKey",
+      "args": [
+        "id"
+      ]
+    },
+    {
       "method": "views",
       "args": []
     },
@@ -607,6 +623,28 @@
       "css_classes": []
     },
     {
+      "path": "ui/src/components/PartnerKeys.jsx",
+      "lines": 130,
+      "exports": [
+        "PartnerKeys"
+      ],
+      "css_classes": [
+        "badge",
+        "btn",
+        "dense",
+        "dtable",
+        "muted",
+        "panel",
+        "secondary"
+      ]
+    },
+    {
+      "path": "ui/src/components/PartnerKeys.test.jsx",
+      "lines": 60,
+      "exports": [],
+      "css_classes": []
+    },
+    {
       "path": "ui/src/components/ProfileSectionNav.jsx",
       "lines": 72,
       "exports": [
@@ -731,7 +769,7 @@
     },
     {
       "path": "ui/src/pages/Admin.jsx",
-      "lines": 264,
+      "lines": 266,
       "exports": [
         "Admin"
       ],
@@ -2258,9 +2296,9 @@
   ],
   "totals": {
     "routes": 9,
-    "api_methods": 46,
+    "api_methods": 49,
     "design_tokens": 89,
-    "jsx_files": 123,
-    "jsx_lines": 13064
+    "jsx_files": 125,
+    "jsx_lines": 13256
   }
 }

@@ -180,7 +180,7 @@ export default function Explore() {
       {/* MIG-13: IxContentHeader replaces the hand-rolled page head, matching Profile's own use
           (MIG-18). headerSubtitle is plain text (components.md), so it carries the result count;
           the saved-view chip — not a title/subtitle concept — goes in the default slot instead. */}
-      <IxContentHeader headerTitle="Database" headerSubtitle={`${rows.length} results`}>
+      <IxContentHeader textOverflow="ellipsis" headerTitle="Database" headerSubtitle={`${rows.length} results`}>
         {/* Without this a view whose columns happen to match the defaults opens invisibly,
             which is indistinguishable from it not opening at all. */}
         {activeView && (

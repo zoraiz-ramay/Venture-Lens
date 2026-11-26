@@ -47,7 +47,7 @@ export default function AnswerReport({ s, view, records, marketRows, selected, o
       {narrative && <p className="viz-narrative">{narrative}</p>}
       {!narrative && running && <div className="viz-narrative viz-skeleton" aria-hidden="true">
         <span className="viz-skel-line" style={{ width: "92%" }} /><span className="viz-skel-line" style={{ width: "64%" }} /></div>}
-      {(view.notes || []).map((n) => <IxMessageBar key={n} type="info" persistent className="solve-note">{n}</IxMessageBar>)}
+      {(view.notes || []).map((n) => <IxMessageBar key={n} type="information" persistent className="solve-note">{n}</IxMessageBar>)}
 
       {charts.length > 0 && <ViewCharts charts={charts} market={view.market} active={filter?.key} onFilter={setFilter} />}
       {!charts.length && running && <div className="viz-grid"><Skeleton lines={4} /><Skeleton lines={4} /></div>}
@@ -61,7 +61,7 @@ export default function AnswerReport({ s, view, records, marketRows, selected, o
         {filter && (
           <div className="viz-filter" role="status">
             <span>Showing <strong>{rows.length}</strong> of {records.length}</span>
-            <IxPill variant="primary" outline>{filter.text}</IxPill>
+            <IxPill variant="accent" outline>{filter.text}</IxPill>
             <IxButton variant="tertiary" onClick={() => setFilter(null)}>Clear filter</IxButton>
           </div>
         )}

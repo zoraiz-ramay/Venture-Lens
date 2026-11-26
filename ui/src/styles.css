@@ -79,7 +79,7 @@ ix-menu-item.menu-first-destination { margin-top: 10px; }
   width: 30px;
   height: 30px;
   background: var(--accent);
-  color: var(--theme-color-primary--contrast);
+  color: var(--si-sys-color-text-on-accent);
   font-weight: 800;
   font-size: 12px;
 }
@@ -629,7 +629,7 @@ ix-menu:not(.expanded) .acct-name { display: none; }
   background: var(--canvas); padding: 24px; }
 .signin-card { max-width: 448px; width: 100%; padding: 40px; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; box-shadow: 0 12px 40px color-mix(in srgb, var(--canvas) 60%, transparent); }
 .signin-brand { display: flex; align-items: center; gap: 12px; margin-bottom: 22px; }
-.signin-mark { display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; border-radius: 6px; background: var(--accent); color: var(--theme-color-primary--contrast, var(--surface)); font-weight: 800; font-size: 14px; letter-spacing: .02em; flex-shrink: 0; }
+.signin-mark { display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; border-radius: 6px; background: var(--accent); color: var(--si-sys-color-text-on-accent, var(--surface)); font-weight: 800; font-size: 14px; letter-spacing: .02em; flex-shrink: 0; }
 .signin-title { font-size: 30px; font-weight: 800; letter-spacing: -.4px; margin: 0; color: var(--text-1); }
 .signin-lede { font-size: 16px; font-weight: 600; line-height: 1.45; margin: 0 0 6px; color: var(--text-1); }
 .signin-sub { font-size: 14.5px; line-height: 1.5; margin: 0 0 26px; color: var(--text-2); }
@@ -639,7 +639,7 @@ ix-menu:not(.expanded) .acct-name { display: none; }
 .signin-card .error-box, .signin-card [role="alert"] { margin-bottom: 30px; }
 /* ix-button sizes itself from its host and exposes its corner radius as custom properties. */
 .signin-button { display: block; width: 100%; height: 52px; font-size: 16px; border-radius: 8px;
-  --ix-button-border-radius-left: 8px; --ix-button-border-radius-right: 8px;
+  --ix-button--border-radius-left: 8px; --ix-button--border-radius-right: 8px;
   box-shadow: 0 8px 24px color-mix(in srgb, var(--accent) 22%, transparent); }
 .signin-foot { font-size: var(--fs-meta); color: var(--text-2); margin: 16px 0 0; }
 @media (max-width: 480px) { .signin-card { padding: 28px 22px; } .signin-title { font-size: 26px; } }
@@ -1001,7 +1001,7 @@ button.viz-bar-row:hover, .viz-col:hover, .viz-stack-label:hover { background: v
 .startup-home .search-hero-field input { padding-right: 52px; }
 /* Assess sits inside the field, left of the options toggle, and only once something is typed. */
 .startup-home .search-hero-field.has-assess input { padding-right: 150px; }
-.search-assess { position: absolute; right: 50px; top: 7px; height: 38px; display: inline-flex; align-items: center; gap: 6px; padding: 0 14px 0 16px; font: inherit; font-size: 13.5px; font-weight: 700; color: var(--theme-color-primary--contrast, var(--surface)); background: var(--accent); border: 0; border-radius: 999px; cursor: pointer; }
+.search-assess { position: absolute; right: 50px; top: 7px; height: 38px; display: inline-flex; align-items: center; gap: 6px; padding: 0 14px 0 16px; font: inherit; font-size: 13.5px; font-weight: 700; color: var(--si-sys-color-text-on-accent, var(--surface)); background: var(--accent); border: 0; border-radius: 999px; cursor: pointer; }
 .search-assess:hover:not(:disabled) { filter: brightness(1.08); }
 .search-assess:disabled { opacity: .6; cursor: default; }
 .search-assess:focus-visible { outline: 2px solid var(--text-1); outline-offset: 2px; }
@@ -1352,7 +1352,7 @@ details.blind > summary { cursor: pointer; padding: 10px 14px; font-weight: 600;
 .crit-scale li { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 10px; align-items: start; padding: 6px 8px; border-radius: 4px; color: var(--text-3); font-size: var(--fs-table); line-height: 1.35; }
 .crit-scale li.on { background: var(--accent-soft); color: var(--text-1); box-shadow: inset 3px 0 0 var(--accent); }
 .crit-level { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; border-radius: 50%; border: 1px solid var(--border-2); font-size: 11px; font-weight: 700; }
-.crit-scale li.on .crit-level { background: var(--accent); border-color: var(--accent); color: var(--theme-color-primary--contrast, var(--surface)); }
+.crit-scale li.on .crit-level { background: var(--accent); border-color: var(--accent); color: var(--si-sys-color-text-on-accent, var(--surface)); }
 .crit-here { display: block; margin-top: 2px; font-size: 10.5px; letter-spacing: .06em; text-transform: uppercase; color: var(--accent); }
 .crit-note { color: var(--warning); font-size: var(--fs-table); }
 .crit-catalog { list-style: none; padding: 0; margin: 0; display: grid; gap: 6px; }
@@ -1452,9 +1452,9 @@ details.blind > summary { cursor: pointer; padding: 10px 14px; font-weight: 600;
 .save-view-form { display: grid; gap: 10px; margin-bottom: 24px; }
 .save-view-form .input { width: 100%; min-width: 0; box-sizing: border-box; }
 .score-tile { min-width: 170px; flex: 0 0 190px; }
-.score-tile-label { color: var(--theme-color-soft-text); font-size: 14px; }
+.score-tile-label { color: var(--si-sys-color-text-secondary); font-size: 14px; }
 .score-tile-value { font-size: 36px; font-weight: 600; margin-top: 12px; line-height: 1.2; }
-.score-tile-value span { font-size: 14px; font-weight: 400; color: var(--theme-color-soft-text); }
+.score-tile-value span { font-size: 14px; font-weight: 400; color: var(--si-sys-color-text-secondary); }
 .decision-next-steps li { margin: 10px 0; }
 
 /* Profile: How this startup works (BusinessFlow.jsx). The business as five cards read left to

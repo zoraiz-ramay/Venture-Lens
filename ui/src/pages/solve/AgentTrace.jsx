@@ -37,7 +37,7 @@ function liveSteps(view, running) {
 }
 
 function StatusIcon({ status }) {
-  if (status === "running") return <IxSpinner size="xx-small" aria-hidden="true" />;
+  if (status === "running") return <IxSpinner size="xxs" aria-hidden="true" />;
   const icon = status === "done" ? iconSuccess : status === "failed" ? iconError : iconCircle;
   return <span className={`viz-step-icon ${status}`} aria-hidden="true"><Icon icon={icon} size={16} /></span>;
 }

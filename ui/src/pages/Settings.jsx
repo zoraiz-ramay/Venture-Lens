@@ -40,7 +40,7 @@ export default function Settings() {
       <div className="panel" style={{ maxWidth: 640 }}>
         <h3>Account</h3>
         {user && (
-          <IxKeyValueList>
+          <IxKeyValueList hideDividers>
             <StatusRow k="Signed in as" ok val={user.name} />
             <StatusRow k="Email" ok val={user.email} />
           </IxKeyValueList>
@@ -58,7 +58,7 @@ export default function Settings() {
         {error && <ErrorBox message={error} />}
         {!health && !error && <Loading text="Checking backend…" />}
         {health && (
-          <IxKeyValueList>
+          <IxKeyValueList hideDividers>
             <StatusRow k="API" ok={health.status === "ok"} val={health.status} />
             <StatusRow k="LLM reasoning" ok={health.llm} val={health.llm ? "enabled" : "offline fallback (set OPENAI_API_KEY)"} />
             <StatusRow k="GlassDollar API" ok={health.glassdollar_key} val={health.glassdollar_key ? "key configured" : "no key (web fallback)"} />

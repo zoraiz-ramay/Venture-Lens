@@ -181,7 +181,7 @@ export function Loading({ text }) {
   // hears.
   return (
     <p className="muted" role="status" aria-live="polite">
-      <IxSpinner size="xx-small" aria-hidden="true" /> {text}
+      <IxSpinner size="xxs" aria-hidden="true" /> {text}
     </p>
   );
 }

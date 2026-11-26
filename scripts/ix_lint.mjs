@@ -69,11 +69,13 @@ for (const file of files) {
     }
 
     // 2. A var() must resolve to a token that actually exists, or it silently renders nothing.
-    //    Siemens iX supplies its own variables (--theme-*, --ix-*) from siemens-ix.css; those are
-    //    declared outside this repo, so they are trusted rather than resolved here. Referencing
-    //    them is the whole point of the token migration.
+    //    Siemens iX supplies its own variables (--si-*, --ix-*) from siemens-ix.css; those are
+    //    declared outside this repo, so they are trusted rather than resolved here. iX 6 removed
+    //    the legacy --theme-* palette and kept only the timing, z-index and font-family ones, so
+    //    only those stay trusted: a removed --theme-color-* would otherwise pass and render nothing.
     for (const m of code.matchAll(/var\(\s*(--[\w-]+)/g)) {
-      const external = m[1].startsWith("--theme-") || m[1].startsWith("--ix-");
+      const external = m[1].startsWith("--si-") || m[1].startsWith("--ix-") ||
+        /^--theme-([\w-]+-time|z-index-[\w-]+|font-family)$/.test(m[1]);
       if (!tokenNames.has(m[1]) && !external) {
         add(file, line, "ix/unknown-token", `var(${m[1]}) is not declared in tokens.css`);
       }

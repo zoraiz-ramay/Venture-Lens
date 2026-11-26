@@ -74,7 +74,7 @@ export default function SolvePage() {
       <h1 className="page-title">Solve a Problem</h1>
       {job && <IxButton variant="secondary" onClick={s.newProblem}>New problem</IxButton>}
     </div>
-    <IxMessageBar type="warning" persistent className="solve-dev-notice">
+    <IxMessageBar type="caution" persistent className="solve-dev-notice">
       <strong>Under development.</strong> This page is still being built: results and features may change, and
       some may not work as expected. For a full assessment, evaluate a startup in depth.
     </IxMessageBar>

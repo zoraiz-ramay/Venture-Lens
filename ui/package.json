@@ -12,9 +12,9 @@
     "e2e": "playwright test"
   },
   "dependencies": {
-    "@siemens/ix": "^5.1.1",
-    "@siemens/ix-icons": "^3.5.0",
-    "@siemens/ix-react": "^5.1.1",
+    "@siemens/ix": "^6.0.0",
+    "@siemens/ix-icons": "^4.0.0",
+    "@siemens/ix-react": "^6.0.0",
     "react": "^19.3.0",
     "react-dom": "^19.3.0",
     "react-router-dom": "^7.18.4"

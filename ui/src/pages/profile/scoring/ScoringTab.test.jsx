@@ -64,7 +64,7 @@ describe("ScoringTab", () => {
       expect.stringMatching(/^Siemens Fit is partial\. Connect and Collaborate could not be assessed/),
       expect.stringMatching(/^Total pending\. Team & Ecosystem not scored yet/),
     ]);
-    expect(notices.map((n) => n.type)).toEqual(["warning", "info", "info"]);
+    expect(notices.map((n) => n.type)).toEqual(["caution", "information", "information"]);
   });
 
   it("offers re-evaluation, a copy link and the evidence in the Actions menu", async () => {

@@ -15,7 +15,7 @@ export default function Saved() {
       {savedViews.length === 0 ? (
         <IxEmptyState
           header="No saved views yet"
-          subHeader="Open Database, customise the columns, and save the configuration as a view."
+          description="Open Database, customise the columns, and save the configuration as a view."
           icon={iconBookmark}
           action="Open Database"
           onActionClick={() => nav("/explore")}

@@ -1,7 +1,7 @@
 /* ============================================================================
    Design tokens — single source of truth for the whole app.
 
-   Every value here derives from Siemens iX (@siemens/ix, classic theme). This file is the single
+   Every value here derives from Siemens iX (@siemens/ix, community theme — "classic" until iX 6). This file is the single
    seam between iX's palette and the app's current structure (dark chrome, light data canvas,
    dense evidence tables) — a structure now scheduled for replacement by iX-authoritative layout
    (see CLAUDE.md's Design contract). Until that replacement lands, this remains the only place in
@@ -10,7 +10,9 @@
    One thing is deliberate and worth knowing before changing it:
 
    The app is pinned to iX's LIGHT schema (see index.html). Workspace surfaces therefore read
-   var(--theme-color-*) directly and follow the theme.
+   iX's system tokens (var(--si-sys-color-*)) directly and follow the theme. iX 6 removed the
+   legacy --theme-color-* exports; the replacements follow iX's v6 migration guide, picking the
+   background, border or text token by how each value is used.
 
    MIG-05 removed the dark-chrome palette (--chrome-*) that used to sit here. The product shell
    (rail/top bar/side nav/assistant dock) previously carried iX's DARK-schema values as literals
@@ -22,30 +24,30 @@
    ========================================================================== */
 :root {
   /* workspace (data canvas) — resolved from the active iX schema */
-  --canvas: var(--theme-color-2);
-  --surface: var(--theme-color-1);
-  --surface-2: var(--theme-color-2);
-  --border: var(--theme-color-3);
-  --border-2: var(--theme-color-4);
+  --canvas: var(--si-sys-color-background-1);
+  --surface: var(--si-sys-color-background-0);
+  --surface-2: var(--si-sys-color-background-1);
+  --border: var(--si-sys-color-border-4);
+  --border-2: var(--si-sys-color-border-3);
 
   /* text */
-  --text-1: var(--theme-color-std-text);
-  --text-2: var(--theme-color-soft-text);
-  --text-3: var(--theme-color-weak-text);
+  --text-1: var(--si-sys-color-text-primary);
+  --text-2: var(--si-sys-color-text-secondary);
+  --text-3: var(--si-sys-color-text-disabled);
 
   /* semantic.
      The *-soft tokens are backgrounds and the plain ones are used as TEXT, so each picks the iX
      variant that is legible in that role: warning as text is --theme-color-warning-text (#947100),
      never the #ffbb00 fill, which fails contrast on white. */
-  --accent: var(--theme-color-primary);
-  --accent-soft: var(--theme-color-primary-10, rgba(0, 110, 147, 0.1));
-  --accent-hover: var(--theme-color-primary--hover);
-  --success: var(--theme-color-success);
+  --accent: var(--si-sys-color-background-accent);
+  --accent-soft: rgba(0, 110, 147, 0.1);
+  --accent-hover: var(--si-sys-color-background-accent-hover);
+  --success: var(--si-sys-color-text-success);
   --success-soft: rgba(44, 133, 0, 0.1);
-  --warning: var(--theme-color-warning-text);
-  --warning-soft: var(--theme-color-warning-10, rgba(255, 187, 0, 0.1));
-  --danger: var(--theme-color-alarm-text);
-  --danger-soft: var(--theme-color-alarm-10, rgba(215, 35, 50, 0.1));
+  --warning: var(--si-sys-color-text-caution);
+  --warning-soft: var(--si-sys-color-background-caution-subtle, rgba(255, 187, 0, 0.1));
+  --danger: var(--si-sys-color-text-danger);
+  --danger-soft: var(--si-sys-color-background-danger-subtle, rgba(215, 35, 50, 0.1));
   --ai: #7d4dff;                /* subtle violet — AI only; iX has no equivalent semantic */
   --ai-soft: rgba(125, 77, 255, 0.1);
 
@@ -54,7 +56,7 @@
      semantic ramp above, or a reviewer reads "Pass" as an error state. iX has no four-way
      categorical scale, so these are drawn from its palette by hand.
 
-     Connect, Collaborate and Pass are literals, not var(--theme-color-*), because the plain
+     Connect, Collaborate and Pass are literals, not iX colour tokens, because the plain
      tokens fail AA as pill labels: --theme-color-success is only 4.13:1 on .pill.Connect's tint,
      and --theme-color-weak-text — an iX token meant for de-emphasised text on the page, not a
      label on a filled pill — was 2.69:1 on .pill.Pass. Both are hand-darkened within their
@@ -67,7 +69,7 @@
      Empower already clears AA (4.98:1) at --theme-color-primary and is left alone. */
   --pillar-connect: #246b00;
   --pillar-collaborate: #006b6b;
-  --pillar-empower: var(--theme-color-primary);
+  --pillar-empower: var(--si-sys-color-text-accent);
   --pillar-pass: #5f6672;
 
   /* Pillar pill backgrounds (MIG-01). `IxPill`'s `background`/`pillColor` props take a CSS colour
@@ -81,18 +83,18 @@
   /* Chart palette (Scoring & Fit). Aliases of iX's own chart series and chart-infrastructure
      tokens, so the charts follow the iX theme in both colour schemas. The four total components
      use series that differ in lightness as well as hue (chart-1/7/10/13), and every chart also
-     labels its values in text, so colour is never the only signal. The fallbacks are iX's
+     labels its values in text, so colour is never the only signal. The fallbacks are iX 5's
      classic-light values, for a page rendered before the iX stylesheet loads. */
-  --chart-traction: var(--theme-chart-1, #008a7c);
-  --chart-fit: var(--theme-chart-7, #182171);
-  --chart-team: var(--theme-chart-10, #7c40ff);
-  --chart-market: var(--theme-chart-13, #6f2542);
+  --chart-traction: var(--si-sys-color-data-categorical-2, #008a7c);
+  --chart-fit: var(--si-sys-color-data-categorical-13, #182171);
+  --chart-team: var(--si-sys-color-data-categorical-7, #7c40ff);
+  --chart-market: var(--si-sys-color-data-categorical-12, #6f2542);
   /* "How this startup works": one hue per step of the story. */
-  --flow-problem: var(--theme-chart-13, #6f2542);
-  --flow-offer: var(--theme-chart-1, #008a7c);
-  --flow-how: var(--theme-chart-10, #7c40ff);
-  --flow-customers: var(--theme-chart-4, #b57e00);
-  --flow-money: var(--theme-chart-7, #182171);
+  --flow-problem: var(--si-sys-color-data-categorical-12, #6f2542);
+  --flow-offer: var(--si-sys-color-data-categorical-2, #008a7c);
+  --flow-how: var(--si-sys-color-data-categorical-7, #7c40ff);
+  --flow-customers: var(--si-sys-color-data-categorical-6, #b57e00);
+  --flow-money: var(--si-sys-color-data-categorical-13, #182171);
   /* Siemens Fit's honeycomb (scoring/Honeycomb.jsx): one hue per kind of term. They follow the iX
      chart palette, so each theme brings its own shade; not the pillar ramp, which would read as a
      route verdict. */
@@ -101,9 +103,9 @@
   --kind-technology: var(--flow-how);
   --kind-capability: var(--flow-offer);
   --kind-industry: var(--flow-money);
-  --kind-topic: var(--theme-chart-17, #7d8200);
+  --kind-topic: var(--si-sys-color-data-categorical-16, #7d8200);
   --kind-tool: var(--accent);
-  --kind-dept: var(--theme-chart-15, #b2560d);
+  --kind-dept: var(--si-sys-color-data-sequential-orange-1, #b2560d);
   /* The honeycomb's geometry and each hexagon's own colour, rewritten per comb and per kind
      (.hexgrid, .k-*); these are the defaults. --hex-h is a pointy-top hexagon's height. */
   --hex-c: var(--kind-tool);
@@ -112,9 +114,9 @@
   --hex-h: calc(var(--hex-size) * 1.1547);
   /* The current step's hue, set per step by .biz-<step> in styles.css. */
   --stage: var(--flow-offer);
-  --chart-grid: var(--theme-chart-grid-lines, rgba(0, 0, 0, .1));
-  --chart-axes: var(--theme-chart-axes, rgba(0, 0, 0, .3));
-  --chart-track: var(--theme-chart-grid-lines, rgba(0, 0, 0, .1));
+  --chart-grid: var(--si-sys-color-background-3, rgba(0, 0, 0, .1));
+  --chart-axes: var(--si-sys-color-border-3, rgba(0, 0, 0, .3));
+  --chart-track: var(--si-sys-color-background-3, rgba(0, 0, 0, .1));
   /* Answers on Solve a Problem (pages/solve/). A single-series bar wears the accent (one series,
      one hue: its title names it, so it needs no legend). Evidence level is ORDINAL — most to least
      trustworthy: Sourced, Siemens record, Our evaluation, Database, Self-reported — so it is one
@@ -160,7 +162,7 @@
 }
 
 /* Dark schema (index.html pins data-ix-color-schema="dark"). The full override lives in the
-   selector below; see its inline notes for why both the app tokens and the iX --theme-color-*
+   selector below; see its inline notes for why both the app tokens and the iX --si-sys-color-*
    tokens are repainted together. */
 [data-ix-color-schema="dark"] {
   /* ---- Siemens brand dark palette (from the reference screenshot) ----
@@ -168,7 +170,7 @@
      teal identity. Two seams are driven at once, because the app reads colour from two places:
        1. the app's own semantic tokens (--canvas, --surface, --text-N, --accent), consumed by
           styles.css for every hand-styled surface, and
-       2. iX's own theme tokens (--theme-color-N), which the iX components (IxCard, IxMenu,
+       2. iX's own system tokens (--si-sys-color-*), which the iX components (IxCard, IxMenu,
           IxApplicationHeader, IxButton, IxKpi, IxChip, IxInput, IxPill) render from internally.
      The two are overridden together so a hand-styled panel and an IxCard next to it read as the
      same surface. Literals are legal only here (scripts/ix_lint.mjs); every other file references
@@ -207,29 +209,35 @@
   --ai-soft: rgba(0, 204, 204, 0.14);
 
   /* Active rail item: a teal tint behind the selected menu item (the reference shell shows the
-     current destination teal-highlighted, not grey). Overrides iX's own selected-nav token, which
-     defaults to --theme-color-1 (the same grey as a card) and read as "no selection" on dark. */
-  --theme-nav-item-primary--background--selected: rgba(0, 204, 204, 0.14);
+     current destination teal-highlighted, not grey). Meant to override iX's selected menu-item
+     background (--si-sys-color-background-0, the same grey as a card, which reads as "no selection"
+     on dark). iX 6 renamed it from --theme-nav-item-primary--background--selected. Like the block
+     below it does not currently win: ix-menu-item declares this property on its own :host. */
+  --ix-menu-item--background--primary--selected: rgba(0, 204, 204, 0.14);
 
-  /* iX theme tokens — so the iX components match the surfaces above.
-     color-1 is the elevated component surface (cards/menu/header), color-2 the recessed one. */
-  --theme-color-1: #23233c;
-  --theme-color-1--hover: #2a2a48;
-  --theme-color-1--active: #2a2a48;
-  --theme-color-2: #000028;
-  --theme-color-2--hover: #23233c;
-  --theme-color-3: #40405e;
-  --theme-color-4: #7d8099;
-  --theme-color-std-text: #fff;
-  --theme-color-soft-text: #b3b3be;
-  --theme-color-weak-text: #8e8ea0;
-  --theme-color-primary: #0cc;
-  --theme-color-primary--hover: #00ffb9;
-  --theme-color-primary--active: #00b3b3;
-  --theme-color-primary--contrast: #000028;
-  --theme-color-success: #28bf66;
-  --theme-color-warning: #e5a500;
-  --theme-color-alarm: #d72339;
+  /* iX system tokens — meant to make the iX components match the surfaces above.
+     NOTE: iX declares its theme on [data-ix-theme=community][data-ix-color-schema=dark], which is
+     more specific than this selector, so iX's own values win and these do not take effect (the same
+     was true of the --theme-color-* names under iX 5). Kept so the intent survives; raise this
+     selector's specificity only together with a deliberate re-baseline of the screenshots.
+     background-0 is the elevated component surface (cards/menu/header), background-1 the recessed one. */
+  --si-sys-color-background-0: #23233c;
+  --si-sys-color-background-hover: #2a2a48;
+  --si-sys-color-background-selected: #2a2a48;
+  --si-sys-color-background-1: #000028;
+  --si-sys-color-background-2: #23233c;
+  --si-sys-color-border-4: #40405e;
+  --si-sys-color-border-3: #7d8099;
+  --si-sys-color-text-primary: #fff;
+  --si-sys-color-text-secondary: #b3b3be;
+  --si-sys-color-text-disabled: #8e8ea0;
+  --si-sys-color-background-accent: #0cc;
+  --si-sys-color-background-accent-hover: #00ffb9;
+  --si-sys-color-background-accent-active: #00b3b3;
+  --si-sys-color-text-on-accent: #000028;
+  --si-sys-color-background-success: #28bf66;
+  --si-sys-color-background-caution: #e5a500;
+  --si-sys-color-background-danger: #d72339;
 
   /* pillar ramp (kept from MIG-01/X-06): bright hue-text on opaque dark tints of the same hue,
      opaque so the ratio never depends on the canvas beneath. Measured with the X-06 algorithm:

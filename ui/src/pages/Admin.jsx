@@ -202,7 +202,7 @@ export default function Admin() {
         <div className="page-head"><h1 className="page-title">Admin</h1></div>
         <IxEmptyState
           header="Administrator access required"
-          subHeader="This page shows activity across every reviewer, so it is limited to administrators. Ask one of them to grant your sign-in name access from this page."
+          description="This page shows activity across every reviewer, so it is limited to administrators. Ask one of them to grant your sign-in name access from this page."
           icon={iconLock}
           action="Back to Home"
           onActionClick={() => nav("/")}

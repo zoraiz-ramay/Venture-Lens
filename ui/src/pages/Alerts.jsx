@@ -36,7 +36,7 @@ export default function Alerts() {
       {runs && watched.length === 0 && (
         <IxEmptyState
           header="Nothing tracked yet"
-          subHeader="Star companies in Explore or on a profile to build your watchlist. Re-evaluate any time to refresh scores and signals."
+          description="Star companies in Explore or on a profile to build your watchlist. Re-evaluate any time to refresh scores and signals."
           icon={iconStar}
           action="Open Explore"
           onActionClick={() => nav("/explore")}

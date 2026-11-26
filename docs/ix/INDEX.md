@@ -1,6 +1,15 @@
 # iX Reference Index (pinned versions)
 
-Pinned: `@siemens/ix` 5.1.1, `@siemens/ix-react` 5.1.1, `@siemens/ix-icons` 3.5.0.
+Extracted from: `@siemens/ix` 5.1.1, `@siemens/ix-react` 5.1.1, `@siemens/ix-icons` 3.5.0.
+
+> **Installed now: `@siemens/ix` 6.0.0, `@siemens/ix-react` 6.0.0, `@siemens/ix-icons` 4.0.0
+> (upgraded 2026-11-26). The extracts below have not been regenerated and describe 5.1.1.** iX 6
+> removed the `--theme-*` palette that `tokens.md` lists (the app now reads `--si-sys-color-*`;
+> see `ui/src/tokens.css`), renamed the `classic` theme to `community`, and renamed status
+> variants (`info` → `information`, old `warning` → `caution`, `alarm` → `danger`, `primary` →
+> `accent`), spinner sizes and `subHeader` → `description`. Until these files are re-extracted,
+> use `ui/node_modules/@siemens/ix/dist/siemens-ix/theme/community-{light,dark}.css`,
+> `components.d.ts`, and iX's `BREAKING_CHANGES/v6.md` for anything version-specific.
 
 **Do not trust the public iX docs site for version-specific facts** — it tracks the latest
 release, not 5.1.1. These four files are extracted directly from the installed package files in

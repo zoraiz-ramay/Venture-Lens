@@ -350,17 +350,17 @@ export function scoringNotices(res) {
   const out = [];
   const a = res?.assessment;
   if (res?.department?.demo) {
-    out.push({ id: "provisional", type: "warning", title: "Collaborate is provisional.",
+    out.push({ id: "provisional", type: "caution", title: "Collaborate is provisional.",
       text: `It is scored against example ${res.department.label} needs until the department's real requirements are configured.` });
   }
   if (a?.siemens_fit?.partial) {
     const missing = PILLAR_ORDER.filter((p) => a.pillars?.[p]?.status !== "assessed");
-    out.push({ id: "partial", type: "info", title: "Siemens Fit is partial.",
+    out.push({ id: "partial", type: "information", title: "Siemens Fit is partial.",
       text: `${missing.join(" and ")} could not be assessed, so the score is the best of the others and Pass is not possible.` });
   }
   if (res?.department && !res?.streaming && a && a.total == null) {
     const c = contributions(res);
-    out.push({ id: "pending", type: "info", title: "Total pending.",
+    out.push({ id: "pending", type: "information", title: "Total pending.",
       text: `${c.missing.join(", ") || "A component"} not scored yet — the total is only calculated when all four are.` });
   }
   return out;

@@ -102,7 +102,7 @@ export default function DatabaseCatalog({ id }) {
   return (
     <div>
       <div className="crumb">Workspace &gt; Database</div>
-      <IxContentHeader headerTitle="Database" headerSubtitle={data ? `${label} · ${data.total.toLocaleString()} results` : "Loading…"} />
+      <IxContentHeader textOverflow="ellipsis" headerTitle="Database" headerSubtitle={data ? `${label} · ${data.total.toLocaleString()} results` : "Loading…"} />
       <DatabaseTabs current={id} />
       {data?.description && (
         <p className="db-about">{data.description}{data.source && <> Read from <code>{data.source}</code>.</>}</p>)}

@@ -5,5 +5,5 @@ import { IxContentHeader } from "@siemens/ix-react";
    only the subtitle stays — it is the line that says what the numbers below are. */
 export default function PanelHeader({ title, subtitle, inDialog = false }) {
   if (inDialog) return subtitle ? <p className="muted dialog-sub">{subtitle}</p> : null;
-  return <IxContentHeader headerTitle={title} headerSubtitle={subtitle} />;
+  return <IxContentHeader textOverflow="ellipsis" headerTitle={title} headerSubtitle={subtitle} />;
 }

@@ -2,6 +2,7 @@ import {
   expect, RUN_FIXTURE, RUNS_FIXTURE, stabilise, stubAdminOverview, stubChallenges, stubEvaluation,
   stubIdentity, stubRuns, stubStatus, test,
 } from "./fixtures.js";
+import { SCORING_IN_RAIL } from "../src/pages/profile/sections.js";
 
 /**
  * The user journeys from contract/feature-inventory.md. Each test names its contract ID so a
@@ -41,7 +42,7 @@ test.describe("shell", () => {
     // the role assertion stays "menuitem" — asserting "link" here would be asserting something
     // that is false, not restoring a lost check — and the real, restored semantics are verified
     // at the DOM level instead, via the href attribute Playwright's role query can't see.
-    const routedHrefs = { "Explore a startup": "/", "Solve a Problem": "/workspace", Database: "/explore",
+    const routedHrefs = { "Explore a startup": "/", Database: "/explore",
       "Saved views": "/saved", Tracking: "/alerts" };
     for (const label of Object.keys(routedHrefs)) {
       await expect(page.getByRole("menuitem", { name: label, exact: true })).toBeVisible();
@@ -49,10 +50,8 @@ test.describe("shell", () => {
     for (const [label, href] of Object.entries(routedHrefs)) {
       await expect(page.locator(`ix-menu-item:has-text("${label}") a`).first()).toHaveAttribute("href", href);
     }
-    // Ask AI toggles the assistant dock rather than navigating anywhere, so it stays a <button>
-    // with no href — there is nothing for it to link to.
-    await expect(page.getByRole("menuitem", { name: /ask ai/i })).toBeVisible();
-    await expect(page.locator('ix-menu-item:has-text("Ask AI") a')).toHaveCount(0);
+    // Solve a Problem and the Ask AI assistant were removed; Zorro on the profile is the assistant.
+    await expect(page.getByRole("menuitem", { name: /ask ai|solve a problem/i })).toHaveCount(0);
   });
 
   test("SHELL-02/04: Ctrl+K focuses the command bar and Enter opens a profile", async ({ page }) => {
@@ -137,23 +136,14 @@ test.describe("profile", () => {
     await expect(badge).toHaveAttribute("href", "https://www.cbinsights.com/company/phena");
   });
 
-  test("PROF-16: a long business model wraps onto further lines instead of being cut off", async ({ page }) => {
-    // IxKeyValue's shadow CSS sets nowrap + ellipsis on its value; only a real browser applies it.
-    const model = "Software licence per production line, plus a usage-based fee per inspected part, "
-      + "plus paid integration projects for plants that need the system wired into their existing MES, "
-      + "with a premium support tier for multi-site customers and a revenue share on defect-detection models "
-      + "that partners train on the platform and resell to their own customers in adjacent industries.";
+  test("PROF-16: the header shows the business model's label, never the sentence that repeats the summary", async ({ page }) => {
+    const model = "B2B: software licence per production line, plus a usage-based fee per inspected part.";
     const run = { ...RUN_FIXTURE, profile: { ...RUN_FIXTURE.profile, "Business model": model } };
     await stubEvaluation(page);
     await page.route("**/api/runs/1", (route) => route.fulfill({ json: run }));
     await page.goto("/startup/1");
-    const value = page.locator(".spec-value", { hasText: "usage-based fee" });
-    await expect(value).toBeVisible();
-    const fits = await value.evaluate((el) => ({
-      wraps: el.getBoundingClientRect().height > 2 * parseFloat(getComputedStyle(el).fontSize),
-      clipped: el.scrollWidth > el.clientWidth + 1,
-    }));
-    expect(fits).toEqual({ wraps: true, clipped: false });
+    await expect(page.locator(".ph-fact[title='Business model']")).toHaveText(/(^|[a-z0-9])B2B$/); // the icon's hidden SVG desc comes first
+    await expect(page.getByText(/usage-based fee/)).toHaveCount(0);
   });
 
   test("PROF-05: a company-claimed membership is labelled as such", async ({ page }) => {
@@ -168,38 +158,8 @@ test.describe("profile", () => {
   // PROF-14 / PROF-15 (the what-if weighting journeys) were removed with the what-if sliders
   // themselves, which the upstream "Latest (#2)" merge deleted.
 
-  test("PROF-12: headcount trend shows its one-line empty state by default (X-03)", async ({ page }) => {
-    // RUN_FIXTURE's employees_over_time is [] — the common case, since the engine never returns
-    // a single-point series. The Overview tab is the default tab, so this must be visible on
-    // first paint without switching tabs.
-    await stubEvaluation(page);
-    await page.goto("/startup/1");
-    await expect(page.getByText(/no cited headcount history/i)).toBeVisible();
-  });
-
-  test("PROF-12: a cited headcount series renders sourced, dated points (X-01)", async ({ page }) => {
-    await page.route("**/api/evaluate", (route) =>
-      route.fulfill({ json: { ...RUN_FIXTURE, cached: false, run_id: 1 } }));
-    await page.route("**/api/runs/1", (route) =>
-      route.fulfill({
-        json: {
-          ...RUN_FIXTURE,
-          deep_profile: {
-            ...RUN_FIXTURE.deep_profile,
-            employees_over_time: [
-              { year: 2022, count: 3, source_url: "https://crunchbase.example/acme" },
-              { year: 2024, count: 60, source_url: "https://linkedin.example/acme" },
-            ],
-          },
-        },
-      }));
-    await page.route("**/api/runs/*/audit", (route) => route.fulfill({ json: { overrides: [] } }));
-    await page.goto("/startup/1");
-
-    await expect(page.getByText(/3.*60/)).toBeVisible();
-    const link = page.getByRole("link", { name: /source \(2022\)/i });
-    await expect(link).toHaveAttribute("href", "https://crunchbase.example/acme");
-  });
+  // PROF-12 (the headcount trend) was removed with the trend itself: the product owner took it off
+  // the profile (Dec 2026).
 });
 
 test.describe("error states", () => {
@@ -347,6 +307,7 @@ test.describe("layout", () => {
     // Desktop tool for now: on a phone the rail stacks above the content, so opening the group
     // leaves #scoring-summary below the fold. Re-enable when mobile is designed.
     test.skip(testInfo.project.name === "mobile", "Scoring & Fit is desktop-only.");
+    test.skip(!SCORING_IN_RAIL, "Scoring & Fit is off the profile until advanced search exists.");
     await stubIdentity(page);
     await stubEvaluation(page);
     await page.goto("/startup/1");

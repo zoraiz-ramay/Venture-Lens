@@ -29,3 +29,15 @@ describe("pollLookup", () => {
     await expect(pollLookup("/api/runs/7/lookup/funding", { everyMs: 1, maxMs: 5 })).rejects.toThrow(/longer than usual/);
   });
 });
+
+describe("errorText", () => {
+  it("says a request the server's validation rejected in words, never [object Object]", async () => {
+    const { errorText } = await import("./api.js");
+    const kind = [{ type: "literal_error", loc: ["path", "kind"], msg: "Input should be 'funding', 'headcount' or 'signals'" }];
+    expect(errorText(kind, 422, "x")).toBe("The server is older than this page. Restart the API with the latest code, then try again.");
+    expect(errorText([{ loc: ["body", "question"], msg: "Field required" }], 422, "x")).toBe("Field required");
+    expect(errorText("Run 9 not found.", 404, "x")).toBe("Run 9 not found.");
+    expect(errorText({ message: "Busy" }, 503, "x")).toBe("Busy");
+    expect(errorText(undefined, 500, "Request failed (500)")).toBe("Request failed (500)");
+  });
+});

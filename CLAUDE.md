@@ -52,7 +52,10 @@ If a field cannot be evidenced, leave it empty and let the UI show "—".
 result cache is injected the other way round: `api/main.py` calls `core.web.install_cache(...)`.
 
 Pipeline: `core/pipeline.py::evaluate` → `enrich` → (verify ‖ summarize ‖ fit ‖ profile ‖ trend,
-concurrent) → `score` → `route`.
+concurrent) → `score` → `route`. That is an **advanced** search. A **basic** search (`depth="basic"`,
+the home page's default) runs enrich → (summarize ‖ profile) and stops: it fills the Profile view
+only, and Scoring & Fit / Market & Risk offer the advanced search. An advanced request is never
+served a basic run, and a basic run is never the research an advanced assessment starts from.
 
 ## Read before editing
 
@@ -72,7 +75,6 @@ not loaded. The grounding gates and fail-closed rules in them are deliberate —
 - `.claude/rules/assistant.md` — The assistant: run brief first, Tracxn second, model web search third.
 - `.claude/rules/storage.md` — What a run stores row by row, enrichments, and per-reviewer workspaces.
 - `.claude/rules/telemetry-auth.md` — OpenTelemetry export rules and the Entra ID backend-for-frontend auth, fail-closed.
-- `.claude/rules/solve.md` — Solve a Problem: applicants by meaning, bands not numbers, refine and follow-ups.
 - `.claude/rules/frontend.md` — Frontend map, the Siemens iX design contract, source-file rules, and the profile's reading order.
 
 ## Token hygiene

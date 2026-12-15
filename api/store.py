@@ -415,6 +415,44 @@ CREATE TABLE IF NOT EXISTS chat_threads (
     updated_at    TEXT NOT NULL,
     PRIMARY KEY (user_oid, thread_key)
 );
+-- A reviewer's own figure for one of a profile's key metrics, set through Zorro when they ask
+-- (/api/ask, persona "zorro"). Theirs alone, like saved_views: never shown to anyone else, never
+-- written into a run and never read by scoring. Kept with the kind of figure it is (a Zorro label
+-- or "Your figure"), what it rests on and the page that supports it, if any.
+-- A reviewer's own changes to Team & ecosystem, made through Zorro on request: a name added to,
+-- or removed from, one of its lists, or a note on one. Theirs alone, like my_fields — never written
+-- into a run, never shown to anyone else, never read by scoring.
+CREATE TABLE IF NOT EXISTS my_team (
+    user_oid    TEXT NOT NULL,
+    company_key TEXT NOT NULL,
+    list        TEXT NOT NULL,             -- investors | programmes | partners | customers
+    name        TEXT NOT NULL,
+    op          TEXT NOT NULL,             -- add | remove | note
+    note        TEXT NOT NULL DEFAULT '',
+    source_url  TEXT NOT NULL DEFAULT '',
+    updated_at  TEXT NOT NULL,
+    PRIMARY KEY (user_oid, company_key, list, name)
+);
+CREATE TABLE IF NOT EXISTS my_fields (
+    user_oid    TEXT NOT NULL,
+    company_key TEXT NOT NULL,             -- the company name, casefolded, as chat_threads
+    field       TEXT NOT NULL,
+    value       TEXT NOT NULL,
+    label       TEXT NOT NULL,
+    basis       TEXT NOT NULL DEFAULT '',
+    source_url  TEXT NOT NULL DEFAULT '',
+    updated_at  TEXT NOT NULL,
+    PRIMARY KEY (user_oid, company_key, field)
+);
+-- Zorro's canvas: the tables and charts a reviewer asked him for on a company's profile. Theirs
+-- alone, like my_fields; a spec, not an image, so the page draws it in its own theme.
+CREATE TABLE IF NOT EXISTS my_canvas (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_oid    TEXT NOT NULL,
+    company_key TEXT NOT NULL,
+    spec_json   TEXT NOT NULL,
+    created_at  TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS saved_views (
     id           INTEGER PRIMARY KEY AUTOINCREMENT,
     user_oid     TEXT NOT NULL,
@@ -1101,7 +1139,8 @@ def save_assessment(run_id, score, department_fit, routing=None):
 
 # "team" was missing, so the team lookup's save was a silent no-op: a Refresh's finds were lost,
 # and the next evaluation's carry-forward (latest_enrichment(name, "team")) never had one to read.
-ENRICHMENT_KINDS = ("funding", "headcount", "signals", "business_flow", "team")
+ENRICHMENT_KINDS = ("funding", "headcount", "signals", "business_flow", "team", "investor_industry", "customers",
+                    "relations")
 PER_RUN_KINDS = ("business_flow",)          # written from one run's research, so served per run
 
 
@@ -1388,7 +1427,7 @@ def runs_signature() -> tuple:
 def latest_company_runs() -> list[dict]:
     """Every company's newest shared evaluation, raw (not hydrated), with ``run_id`` set.
 
-    Solve a Problem's question engine (core/ask.py) reads these as Siemens' own records. Raw on
+    These are Siemens' own records of a company. Raw on
     purpose: hydrating recomputes each assessment, and the engine reads only the research. Private
     (Tracxn-licensed) runs live in another table and are never part of a shared answer.
     """
@@ -1506,9 +1545,17 @@ def latest_research_run(name: str) -> dict | None:
     if cid is None:
         return None
     with _conn() as con:
-        row = con.execute("SELECT id, created_at, result_json FROM runs WHERE company_id=? "
-                          "ORDER BY id DESC LIMIT 1", (cid,)).fetchone()
-    return _run_row(row) if row else None
+        rows = con.execute("SELECT id, created_at, result_json FROM runs WHERE company_id=? "
+                           "ORDER BY id DESC LIMIT 20", (cid,)).fetchall()
+    # A basic search's run is not research another assessment can start from: it has no fit,
+    # market trend or verification for the departments to be scored on.
+    for row in rows:
+        try:
+            if json.loads(row[2]).get("depth") != "basic":
+                return _run_row(row)
+        except (TypeError, ValueError):
+            continue
+    return None
 
 
 def latest_run_for_alias(name: str) -> dict | None:
@@ -1751,6 +1798,139 @@ def clear_chat(user_oid: str, thread_key: str) -> bool:
     with _conn() as con:
         deleted = con.execute("DELETE FROM chat_threads WHERE user_oid=? AND thread_key=?",
                               (str(user_oid), str(thread_key))).rowcount > 0
+    if deleted:
+        _upload_to_s3()
+    return deleted
+
+
+# ------------------------------------------------------------------- a reviewer's own figures
+MY_FIELDS = ("Employees", "Founded", "Funding", "Revenue", "Location")
+
+
+def _company_key(company: str) -> str:
+    return str(company or "").strip().casefold()
+
+
+def list_my_fields(user_oid: str, company: str) -> list[dict]:
+    with _conn() as con:
+        rows = con.execute(
+            "SELECT field, value, label, basis, source_url, updated_at FROM my_fields "
+            "WHERE user_oid=? AND company_key=? ORDER BY field", (str(user_oid), _company_key(company))).fetchall()
+    return [{"field": r[0], "value": r[1], "label": r[2], "basis": r[3], "source_url": r[4], "updated_at": r[5]} for r in rows]
+
+
+def set_my_field(user_oid: str, company: str, field: str, value: str, label: str,
+                 basis: str = "", source_url: str = "") -> dict:
+    """Upsert one figure. The caller validates (core.chat.zorro_action); this refuses only a field
+    the profile does not show, so a stray name cannot become a hidden row."""
+    if field not in MY_FIELDS:
+        raise ValueError(f"not a profile figure: {field}")
+    ts = _now()
+    with _conn() as con:
+        con.execute(
+            "INSERT INTO my_fields (user_oid, company_key, field, value, label, basis, source_url, updated_at) "
+            "VALUES (?,?,?,?,?,?,?,?) ON CONFLICT(user_oid, company_key, field) DO UPDATE SET "
+            "value=excluded.value, label=excluded.label, basis=excluded.basis, source_url=excluded.source_url, "
+            "updated_at=excluded.updated_at",
+            (str(user_oid), _company_key(company), field, value, label, basis, source_url, ts))
+    _upload_to_s3()
+    return {"field": field, "value": value, "label": label, "basis": basis, "source_url": source_url, "updated_at": ts}
+
+
+def clear_my_field(user_oid: str, company: str, field: str) -> bool:
+    with _conn() as con:
+        deleted = con.execute("DELETE FROM my_fields WHERE user_oid=? AND company_key=? AND field=?",
+                              (str(user_oid), _company_key(company), str(field))).rowcount > 0
+    if deleted:
+        _upload_to_s3()
+    return deleted
+
+
+MY_TEAM_LISTS = ("investors", "programmes", "partners", "customers")
+MY_TEAM_OPS = ("add", "remove", "note")
+
+
+def list_my_team(user_oid: str, company: str) -> list[dict]:
+    with _conn() as con:
+        rows = con.execute(
+            "SELECT list, name, op, note, source_url, updated_at FROM my_team WHERE user_oid=? AND company_key=? "
+            "ORDER BY list, updated_at", (str(user_oid), _company_key(company))).fetchall()
+    return [{"list": r[0], "name": r[1], "op": r[2], "note": r[3], "source_url": r[4], "updated_at": r[5]} for r in rows]
+
+
+def set_my_team(user_oid: str, company: str, list: str, name: str, op: str, note: str = "",
+                source_url: str = "") -> dict:
+    """Upsert one change. The caller validates (core.chat.zorro_team); this refuses a list or an
+    operation the section does not have, so a stray value cannot become a hidden row."""
+    if list not in MY_TEAM_LISTS or op not in MY_TEAM_OPS or not str(name).strip():
+        raise ValueError(f"not a Team & ecosystem change: {list} {op}")
+    ts = _now()
+    with _conn() as con:
+        con.execute(
+            "INSERT INTO my_team (user_oid, company_key, list, name, op, note, source_url, updated_at) "
+            "VALUES (?,?,?,?,?,?,?,?) ON CONFLICT(user_oid, company_key, list, name) DO UPDATE SET "
+            "op=excluded.op, note=excluded.note, source_url=excluded.source_url, updated_at=excluded.updated_at",
+            (str(user_oid), _company_key(company), list, str(name).strip(), op, note, source_url, ts))
+    _upload_to_s3()
+    return {"list": list, "name": str(name).strip(), "op": op, "note": note, "source_url": source_url, "updated_at": ts}
+
+
+def clear_my_team(user_oid: str, company: str, list: str, name: str) -> bool:
+    with _conn() as con:
+        deleted = con.execute("DELETE FROM my_team WHERE user_oid=? AND company_key=? AND list=? AND LOWER(name)=LOWER(?)",
+                              (str(user_oid), _company_key(company), str(list), str(name))).rowcount > 0
+    if deleted:
+        _upload_to_s3()
+    return deleted
+
+
+CANVAS_KEEP = 24
+
+
+def list_canvas(user_oid: str, company: str) -> list[dict]:
+    with _conn() as con:
+        rows = con.execute("SELECT id, spec_json, created_at FROM my_canvas WHERE user_oid=? AND company_key=? "
+                           "ORDER BY id DESC LIMIT ?", (str(user_oid), _company_key(company), CANVAS_KEEP)).fetchall()
+    out = []
+    for r in rows:
+        try:
+            out.append({**json.loads(r[1]), "id": r[0], "created_at": r[2]})
+        except ValueError:
+            continue
+    return out
+
+
+def add_canvas(user_oid: str, company: str, spec: dict) -> dict:
+    ts = _now()
+    with _conn() as con:
+        cur = con.execute("INSERT INTO my_canvas (user_oid, company_key, spec_json, created_at) VALUES (?,?,?,?)",
+                          (str(user_oid), _company_key(company), json.dumps(spec), ts))
+        new_id = cur.lastrowid
+        # Newest CANVAS_KEEP per reviewer and company: a canvas, not an archive.
+        con.execute("DELETE FROM my_canvas WHERE user_oid=? AND company_key=? AND id NOT IN (SELECT id FROM my_canvas "
+                    "WHERE user_oid=? AND company_key=? ORDER BY id DESC LIMIT ?)",
+                    (str(user_oid), _company_key(company), str(user_oid), _company_key(company), CANVAS_KEEP))
+    _upload_to_s3()
+    return {**spec, "id": new_id, "created_at": ts}
+
+
+def update_canvas(user_oid: str, company: str, item_id: int, spec: dict) -> dict | None:
+    """Replace one canvas item's spec in place — a restyle or Zorro's revision of the same chart —
+    keeping its id and place, rather than adding a new one beside it."""
+    with _conn() as con:
+        n = con.execute("UPDATE my_canvas SET spec_json=? WHERE id=? AND user_oid=? AND company_key=?",
+                        (json.dumps(spec), int(item_id), str(user_oid), _company_key(company))).rowcount
+        row = con.execute("SELECT created_at FROM my_canvas WHERE id=?", (int(item_id),)).fetchone() if n else None
+    if not n:
+        return None
+    _upload_to_s3()
+    return {**spec, "id": int(item_id), "created_at": row[0]}
+
+
+def delete_canvas(user_oid: str, company: str, item_id: int) -> bool:
+    with _conn() as con:
+        deleted = con.execute("DELETE FROM my_canvas WHERE id=? AND user_oid=? AND company_key=?",
+                              (int(item_id), str(user_oid), _company_key(company))).rowcount > 0
     if deleted:
         _upload_to_s3()
     return deleted

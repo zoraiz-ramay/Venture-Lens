@@ -84,6 +84,7 @@ ix-menu-item.menu-first-destination { margin-top: 10px; }
   font-size: 12px;
 }
 .brand-mark { border-radius: 6px; }
+.brand-logo { flex: none; display: block; width: 30px; height: auto; }
 .acct-avatar { border-radius: 50%; font-weight: 700; }
 .brand-text { font-weight: 700; font-size: 15px; color: var(--text-1); white-space: nowrap; }
 
@@ -141,7 +142,8 @@ ix-menu:not(.expanded) .acct-name { display: none; }
    reads as low. */
 .search-hero {
   display: flex; flex-direction: column; align-items: center; justify-content: center;
-  min-height: 58vh; padding: 24px 16px; text-align: center;
+  min-height: 82vh; padding: 24px 16px; text-align: center;
+  position: relative; isolation: isolate; overflow: hidden;
 }
 .search-hero-title { font-size: 34px; font-weight: 800; margin: 0 0 6px; letter-spacing: -.4px; }
 .search-hero-sub { margin: 0 0 28px; color: var(--text-2); font-size: 15px; }
@@ -358,7 +360,6 @@ ix-menu:not(.expanded) .acct-name { display: none; }
 .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
 @media (max-width: 1000px) { .grid2, .grid3 { grid-template-columns: 1fr; } }
-.metric-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(118px, 1fr)); gap: 8px; margin-bottom: 12px; }
 .metric { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 9px 12px; }
 .metric .k { font-size: 10.5px; text-transform: uppercase; letter-spacing: .4px; color: var(--text-3); font-weight: 700; }
 .metric .v { font-size: 17px; font-weight: 800; margin-top: 2px; }
@@ -366,6 +367,57 @@ ix-menu:not(.expanded) .acct-name { display: none; }
 /* "Munich, Germany" is a phrase, not a figure — at the tile's 17px it either overflows or forces
    every tile in the row taller. Smaller and allowed to wrap onto a second line. */
 .metric .v.loc { font-size: 13.5px; line-height: 1.3; }
+/* A cited headcount outside LinkedIn's band: marked on the tile, explained in its help tip. */
+.metric-conflict { display: inline-flex; align-items: center; gap: 3px; color: var(--warning); font-weight: 600; }
+
+/* ---------------- profile: the opening pair (OverviewTab.jsx) ----------------
+   The fact sheet beside the business hub. The "sidebar" flex pattern rather than a breakpoint: the
+   sheet keeps ~280px while the hub has its 560px beside it, and when it does not, both wrap to full
+   width — so the switch follows the space the rail leaves, not a viewport number to keep in step. */
+.profile-glance { display: flex; flex-wrap: wrap; gap: 12px; align-items: stretch; margin-bottom: 12px; }
+.profile-glance > .profile-section { margin-bottom: 0; }
+.profile-glance > .fact-sheet { flex: 1 1 260px; }
+.profile-glance > .biz-section { flex: 999 1 620px; min-width: 0; }
+/* Label/value rows down one column, an icon as the scan landmark. Full width (wrapped), the same
+   rows flow into as many columns as fit rather than stretching five lines across the page. */
+.fact-sheet dl { margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); column-gap: 24px; }
+.fact-sheet .metric { position: relative; isolation: isolate; min-height: 64px; padding: 12px 8px 12px 56px; background: none;
+  border: 0; border-bottom: 1px solid var(--border); border-radius: 0; transition: background-color .2s; }
+/* Hover lights the row's left half in the accent and fades it out across the row, with a bar on
+   the edge: a row a reviewer is reading is marked without a box jumping into the column. The
+   gradient sits on ::before so it can fade in (a gradient itself does not transition). */
+.fact-sheet .metric::before { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: var(--radius); pointer-events: none;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 26%, transparent), transparent 55%);
+  box-shadow: inset 3px 0 0 var(--accent); opacity: 0; transition: opacity .2s; }
+.fact-sheet .metric:hover::before, .fact-sheet .metric:focus-within::before { opacity: 1; }
+.fact-sheet .metric:hover .fact-icon, .fact-sheet .metric:focus-within .fact-icon { background: var(--accent); color: var(--surface); }
+.fact-sheet .metric:last-child { border-bottom: 0; }
+.fact-sheet dt, .fact-sheet dd { margin: 0; }
+.fact-icon { position: absolute; left: 8px; top: 12px; transition: background-color .2s, color .2s; width: 36px; height: 36px; display: inline-flex;
+  align-items: center; justify-content: center; border-radius: 8px; color: var(--accent); background: var(--accent-soft); }
+.fact-sheet .metric .v { font-size: 15px; font-weight: 700; line-height: 1.35; margin-top: 2px; overflow-wrap: anywhere; }
+.fact-sheet .metric .s { margin-top: 2px; }
+/* A figure the reviewer set for themselves (Zorro): an AI-violet edge, so it never reads as found. */
+.fact-sheet .metric.mine { box-shadow: inset 3px 0 0 var(--ai); }
+.fact-sheet .mine-v { display: flex; align-items: center; gap: 8px; }
+.mine-value { padding: 0; border: 0; background: none; font: inherit; color: inherit; cursor: pointer; text-align: left; }
+.mine-undo { display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; padding: 0; border-radius: 50%;
+  cursor: pointer; color: var(--text-1); background: var(--surface-2); border: 1px solid var(--border); animation: zorro-arrive .2s ease-out; }
+.mine-undo:hover { border-color: var(--ai); color: var(--ai); }
+
+/* A profile section folded behind its heading (Section `collapsible`). The heading is the toggle,
+   at the same size as an open section's, so folded and open sections read as one list. */
+.section-fold > details > summary { cursor: pointer; list-style: none; display: flex; align-items: center; gap: 8px; }
+.section-fold > details > summary::-webkit-details-marker { display: none; }
+.section-fold > details > summary::before {
+  content: ""; width: 7px; height: 7px; flex: none; margin-left: 2px;
+  border-right: 2px solid var(--text-2); border-bottom: 2px solid var(--text-2);
+  transform: rotate(-45deg); transition: transform .15s ease;
+}
+.section-fold > details[open] > summary::before { transform: rotate(45deg); }
+.section-fold > details > summary h3 { margin: 0; }
+.section-fold > details[open] > summary { margin-bottom: 10px; }
+.section-fold > details > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 
 /* ---------------- forms ---------------- */
 .input, .textarea, select.input {
@@ -475,6 +527,28 @@ ix-menu:not(.expanded) .acct-name { display: none; }
 .ph-badges:empty { display: none; }
 .ph-more { padding: 0; font-size: 12.5px; }
 .ph-actions { margin-left: auto; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+/* The header's actions (Profile.jsx): one quiet group — Refresh, Watch — and a back link. */
+.ph-action-group { display: inline-flex; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-2); overflow: hidden; }
+.ph-action { display: inline-flex; align-items: center; gap: 7px; height: 34px; padding: 0 14px; border: 0; background: none; cursor: pointer;
+  font: inherit; font-size: 13px; font-weight: 600; color: var(--text-1); transition: background-color .15s, color .15s; }
+.ph-action + .ph-action { border-left: 1px solid var(--border); }
+.ph-action:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 14%, transparent); }
+.ph-action:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.ph-action:disabled { cursor: default; color: var(--text-2); }
+.ph-action.busy .ix-i { animation: ph-spin 1s linear infinite; }
+@keyframes ph-spin { to { transform: rotate(360deg); } }
+.ph-action.watch.on { color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.ph-back { display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 10px; border: 0; border-radius: 8px; background: none;
+  cursor: pointer; font: inherit; font-size: 13px; font-weight: 600; color: var(--text-2); }
+.ph-back:hover { color: var(--text-1); background: var(--surface-2); }
+.ph-back:focus-visible { outline: 2px solid var(--accent); }
+/* The old Key facts, by the name (HeaderLinks.jsx). */
+.ph-links { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin: 6px 0 0; font-size: 12.5px; color: var(--text-2); }
+.ph-links .ix-i { margin-right: 5px; vertical-align: -2px; }
+.ph-fact { display: inline-flex; align-items: center; }
+.ph-link { display: inline-flex; align-items: center; gap: 4px; }
+.ph-link a { display: inline-flex; align-items: center; color: var(--text-1); text-decoration: none; }
+.ph-link a:hover { color: var(--accent); text-decoration: underline; }
 /* Keeps a table header in view while reading a long list. Sits below the fixed top bar, and needs
    its own background or the scrolling content shows through the gap. */
 .sticky-header { position: sticky; top: var(--topbar-h); z-index: 4; background: var(--surface); }
@@ -629,7 +703,7 @@ ix-menu:not(.expanded) .acct-name { display: none; }
   background: var(--canvas); padding: 24px; }
 .signin-card { max-width: 448px; width: 100%; padding: 40px; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; box-shadow: 0 12px 40px color-mix(in srgb, var(--canvas) 60%, transparent); }
 .signin-brand { display: flex; align-items: center; gap: 12px; margin-bottom: 22px; }
-.signin-mark { display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; border-radius: 6px; background: var(--accent); color: var(--si-sys-color-text-on-accent, var(--surface)); font-weight: 800; font-size: 14px; letter-spacing: .02em; flex-shrink: 0; }
+.signin-mark { display: block; height: 36px; width: auto; flex-shrink: 0; }
 .signin-title { font-size: 30px; font-weight: 800; letter-spacing: -.4px; margin: 0; color: var(--text-1); }
 .signin-lede { font-size: 16px; font-weight: 600; line-height: 1.45; margin: 0 0 6px; color: var(--text-1); }
 .signin-sub { font-size: 14.5px; line-height: 1.5; margin: 0 0 26px; color: var(--text-2); }
@@ -1457,36 +1531,83 @@ details.blind > summary { cursor: pointer; padding: 10px 14px; font-weight: 600;
 .score-tile-value span { font-size: 14px; font-weight: 400; color: var(--si-sys-color-text-secondary); }
 .decision-next-steps li { margin: 10px 0; }
 
-/* Profile: How this startup works (BusinessFlow.jsx). The business as five cards read left to
-   right — one icon, one plain question, one sentence — joined by drawn arrows (no glyph). Each
-   step keeps its own hue (--flow-* in tokens.css) on its top edge and icon. Sources are one line
-   underneath, referenced by small numbers, so no card carries labels. */
+/* Profile: How this startup works (BusinessFlow.jsx, BusinessWheel.jsx). A wheel: the company at
+   the hub, the step headings on the rim, the chosen step's sentence beside it at reading size.
+   Choosing a step spins the rim (--biz-spin) so that step sits at the pointer facing the text; each
+   heading counter-rotates by the same angle so it stays upright. --biz-at is a heading's place on the
+   rim, --biz-r the rim's radius. Each step keeps its own hue (--flow-* in tokens.css). */
 .biz-problem { --stage: var(--flow-problem); }
 .biz-offer { --stage: var(--flow-offer); }
 .biz-how { --stage: var(--flow-how); }
 .biz-customers { --stage: var(--flow-customers); }
 .biz-money { --stage: var(--flow-money); }
-.biz-story { list-style: none; margin: 8px 0 0; padding: 0; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 34px; align-items: stretch; }
-.biz-card { position: relative; display: flex; flex-direction: column; gap: 10px; min-width: 0; padding: 20px 18px 18px; border-radius: 10px; background: var(--surface-2); border: 1px solid var(--border); border-top: 4px solid var(--stage); }
-.biz-card:not(:last-child)::before { content: ""; position: absolute; right: -30px; top: 42px; width: 24px; height: 2px; background: var(--text-3); }
-.biz-card:not(:last-child)::after { content: ""; position: absolute; right: -30px; top: 38px; width: 8px; height: 8px; border-top: 2px solid var(--text-3); border-right: 2px solid var(--text-3); transform: rotate(45deg); }
-.biz-card-icon { display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; border-radius: 50%; color: var(--text-1); background: color-mix(in srgb, var(--stage) 45%, transparent); }
-.biz-card-label { font-size: 13px; font-weight: 700; letter-spacing: .02em; color: var(--text-2); }
-.biz-card-text { margin: 0; font-size: 14px; line-height: 1.45; color: var(--text-1); overflow-wrap: anywhere; }
-.biz-ref { margin-left: 2px; font-size: 10px; }
-.biz-ref a { color: var(--text-3); text-decoration: none; }
+.biz-section { container-type: inline-size; }
+.biz-spin {
+  display: grid; grid-template-columns: var(--biz-wheel) minmax(0, 1fr); gap: 28px; align-items: center; margin-top: 4px; }
+.biz-wheel { position: relative; width: var(--biz-wheel); aspect-ratio: 1; }
+.biz-wheel-ring { position: absolute; inset: 0; transform: rotate(var(--biz-spin)); transition: var(--biz-spin-ease); }
+.biz-wheel-ring::before { content: ""; position: absolute; inset: calc(50% - var(--biz-r)); border: 2px dashed var(--border); border-radius: 50%; }
+.biz-wheel-pointer { position: absolute; right: -6px; top: 50%; transform: translateY(-50%); width: 0; height: 0;
+  border-left: 12px solid var(--accent); border-top: 8px solid transparent; border-bottom: 8px solid transparent; }
+.biz-node { position: absolute; left: 50%; top: 50%; width: 92px; padding: 0; border: 0; background: none; cursor: pointer; color: inherit; font: inherit;
+  transform: translate(-50%, -50%) rotate(var(--biz-at)) translateY(calc(-1 * var(--biz-r))) rotate(calc(-1 * var(--biz-at))); }
+.biz-node-inner { display: flex; flex-direction: column; align-items: center; gap: 4px; transform: rotate(calc(-1 * var(--biz-spin))); transition: var(--biz-spin-ease); }
+.biz-node-icon { display: inline-flex; align-items: center; justify-content: center; width: 42px; height: 42px; border-radius: 50%;
+  color: var(--text-1); background: var(--surface-2); border: 2px solid color-mix(in srgb, var(--stage) 70%, transparent);
+  transition: background .2s, box-shadow .2s, transform .2s; }
+.biz-node-label { font-size: 11.5px; font-weight: 600; line-height: 1.2; text-align: center; color: var(--text-2); }
+.biz-node:hover .biz-node-icon { transform: scale(1.08); }
+.biz-node[aria-selected="true"] .biz-node-icon { background: color-mix(in srgb, var(--stage) 45%, var(--surface)); border-color: var(--stage); color: var(--text-1);
+  box-shadow: 0 0 0 5px color-mix(in srgb, var(--stage) 25%, transparent); transform: scale(1.12); }
+.biz-node[aria-selected="true"] .biz-node-label { color: var(--text-1); font-weight: 700; }
+.biz-node:focus-visible { outline: none; }
+.biz-node:focus-visible .biz-node-icon { outline: 2px solid var(--accent); outline-offset: 3px; }
+.biz-hub { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 112px; aspect-ratio: 1; padding: 12px;
+  display: flex; align-items: center; justify-content: center; text-align: center; border-radius: 50%;
+  background: var(--surface); border: 2px solid var(--accent); box-shadow: 0 0 0 7px var(--accent-soft); }
+.biz-hub-name { font-size: 15px; font-weight: 800; line-height: 1.2; color: var(--text-1); overflow-wrap: anywhere;
+  display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.biz-detail { min-width: 0; padding: 4px 0 4px 20px; border-left: 4px solid var(--stage); }
+.biz-detail-head { display: flex; align-items: baseline; gap: 10px; margin: 0 0 8px; }
+.biz-detail-n { font-size: 22px; font-weight: 800; font-variant-numeric: tabular-nums; color: var(--text-1); }
+.biz-detail-n .muted { font-size: 13px; font-weight: 600; }
+.biz-detail-label { font-size: 13px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--text-2); }
+.biz-detail-text { margin: 0; font-size: 18px; line-height: 1.55; color: var(--text-1); overflow-wrap: anywhere; text-wrap: pretty; animation: biz-in .35s ease-out; }
+@keyframes biz-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+.biz-dots { display: flex; gap: 6px; margin-top: 16px; }
+.biz-dot { width: 8px; height: 8px; border-radius: 50%; background: color-mix(in srgb, var(--stage) 35%, transparent); transition: width .25s; }
+.biz-dot.on { width: 22px; border-radius: 4px; background: var(--stage); }
+.biz-ref { margin-left: 2px; font-size: 11px; }
+.biz-ref a, .biz-ref > span { color: var(--text-3); text-decoration: none; cursor: help; }
+.biz-ref a { cursor: pointer; }
 .biz-ref a:hover { color: var(--accent); }
-.biz-sources { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; margin: 16px 0 0; font-size: 12px; color: var(--text-2); }
-.biz-source { display: inline-flex; align-items: baseline; gap: 5px; }
-.biz-source-n { font-size: 10.5px; color: var(--text-3); }
-.biz-skeleton { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 34px; margin-top: 8px; }
-.biz-skeleton span { height: 190px; border-radius: 10px; background: var(--surface-2); animation: shim 1.2s infinite; }
-/* Too narrow for five across: the story reads top to bottom and the arrows point down. */
-@media (max-width: 1100px) {
-  .biz-story, .biz-skeleton { grid-auto-flow: row; grid-template-columns: minmax(0, 1fr); gap: 30px; }
-  .biz-card:not(:last-child)::before { right: auto; left: 38px; top: auto; bottom: -26px; width: 2px; height: 22px; }
-  .biz-card:not(:last-child)::after { right: auto; left: 34px; top: auto; bottom: -26px; transform: rotate(135deg); }
-  .biz-skeleton span { height: 90px; }
+.biz-skeleton { display: grid; grid-template-columns: 320px minmax(0, 1fr); gap: 28px; align-items: center; margin-top: 4px; }
+.biz-skeleton span { background: var(--surface-2); animation: shim 1.2s infinite; }
+.biz-skeleton-wheel { aspect-ratio: 1; border-radius: 50%; }
+.biz-skeleton-text { height: 120px; border-radius: 10px; }
+/* The panel, not the viewport, decides: it sits beside the fact sheet. Too narrow for wheel and
+   text side by side, the text goes under a smaller wheel. */
+@container (max-width: 600px) {
+  .biz-spin, .biz-skeleton { grid-template-columns: minmax(0, 1fr); justify-items: center; gap: 16px; }
+  .biz-spin { --biz-wheel: 280px; --biz-r: 104px; }
+  .biz-skeleton-wheel { width: 240px; }
+  .biz-skeleton-text { width: 100%; }
+  .biz-detail { justify-self: stretch; }
+  .biz-detail-text { font-size: 16px; }
+}
+/* A phone: a wheel that fits in the panel with the pointer still inside it. */
+@container (max-width: 340px) {
+  .biz-spin { --biz-wheel: 236px; --biz-r: 84px; }
+  .biz-node { width: 76px; }
+  .biz-node-icon { width: 36px; height: 36px; }
+  .biz-node-label { font-size: 10.5px; }
+  .biz-hub { width: 88px; padding: 8px; }
+  .biz-hub-name { font-size: 13px; }
+  .biz-skeleton-wheel { width: 200px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .biz-wheel-ring, .biz-node-inner, .biz-node-icon, .biz-dot { transition: none; }
+  .biz-detail-text { animation: none; }
 }
 /* Traction division detail (TractionDetail.jsx, FundingDetails.jsx). Funding rounds read as a
    timeline, newest first; investors as cards; every row ends in its sources, one link per site. */
@@ -1535,9 +1656,10 @@ details.blind > summary { cursor: pointer; padding: 10px 14px; font-weight: 600;
 .fd-focus { color: var(--text-2); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 /* Profile: Reference customers (ReferenceCustomers.jsx). One card per grounded account, with its
    initials, name and source; the customer base as described sits apart, quoted. */
-.cust-lede { margin: 0 0 12px; font-size: 12.5px; }
-.cust-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; }
-.cust-card { display: flex; align-items: center; gap: 12px; min-width: 0; padding: 12px 14px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface-2); }
+.cust-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; margin-bottom: 12px; }
+.cust-lede { margin: 0; font-size: 12.5px; }
+.cust-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 10px; }
+.cust-card { display: flex; align-items: flex-start; gap: 12px; min-width: 0; padding: 12px 14px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface-2); }
 .cust-card.big { border-color: color-mix(in srgb, var(--accent) 45%, var(--border)); }
 .cust-mark { flex-shrink: 0; width: 38px; height: 38px; border-radius: 8px; display: inline-flex; align-items: center; justify-content: center; font-weight: 800; font-size: 13px; letter-spacing: .02em; background: var(--surface); border: 1px solid var(--border-2); color: var(--text-1); }
 .cust-card.big .cust-mark { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
@@ -1546,6 +1668,11 @@ details.blind > summary { cursor: pointer; padding: 10px 14px; font-weight: 600;
 .cust-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-size: 12px; }
 .cust-tag { font-size: 10.5px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--accent); }
 .cust-none { margin: 0; }
+.cust-kind { padding: 0 7px; border-radius: 999px; font-size: 10.5px; font-weight: 700; letter-spacing: .03em; text-transform: uppercase;
+  color: var(--text-1); background: color-mix(in srgb, var(--brand-teal) 22%, transparent); border: 1px solid color-mix(in srgb, var(--brand-teal) 55%, transparent); }
+.cust-about { font-size: 12.5px; line-height: 1.45; color: var(--text-2); }
+.cust-with { display: flex; flex-direction: column; gap: 1px; margin-top: 4px; font-size: 13px; line-height: 1.45; color: var(--text-1); }
+.cust-with .eyebrow { margin: 0; font-size: 10.5px; }
 .cust-segment { margin-top: 14px; padding: 12px 14px; border-left: 3px solid var(--border-2); background: var(--surface-2); border-radius: 0 var(--radius) var(--radius) 0; }
 .cust-segment p { margin: 2px 0 6px; font-size: 14px; }
 
@@ -1777,3 +1904,391 @@ details.blind > summary { cursor: pointer; padding: 10px 14px; font-weight: 600;
   .db-tabs { flex-wrap: nowrap; overflow-x: auto; }
   .db-tabs a { white-space: nowrap; }
 }
+.search-hero-logo {
+  position: absolute; z-index: -1; top: 50%; left: 50%; transform: translate(-50%, -50%);
+  width: min(880px, 92%); height: auto; opacity: .14; pointer-events: none; user-select: none;
+  filter: blur(1px);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .search-hero-logo { animation: hero-logo-breathe 9s ease-in-out infinite; }
+}
+@keyframes hero-logo-breathe {
+  0%, 100% { opacity: .12; transform: translate(-50%, -50%) scale(1); }
+  50% { opacity: .2; transform: translate(-50%, -50%) scale(1.04); }
+}
+.search-hero-team {
+  position: absolute; z-index: -1; left: 50%; top: calc(50% + min(240px, 25vw)); transform: translateX(-50%);
+  margin: 0; white-space: nowrap; pointer-events: none; user-select: none;
+  font-size: clamp(40px, 8vw, 120px); font-weight: 800; letter-spacing: -.02em;
+  background: linear-gradient(90deg, var(--brand-teal), var(--brand-mint));
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+  opacity: .24;
+}
+/* A soft glow in the mark's colours, so the faded logo reads as light rather than as a stain. */
+.search-hero::before {
+  content: ""; position: absolute; z-index: -2; inset: 0; pointer-events: none;
+  background:
+    radial-gradient(ellipse 40% 35% at 35% 45%, color-mix(in srgb, var(--brand-teal) 14%, transparent), transparent 70%),
+    radial-gradient(ellipse 40% 35% at 65% 45%, color-mix(in srgb, var(--brand-mint) 11%, transparent), transparent 70%);
+}
+.search-hero-title {
+  background: linear-gradient(90deg, var(--text-1) 40%, var(--brand-mint));
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .search-hero > :not(.search-hero-logo):not(.search-hero-team) { animation: hero-rise .6s ease-out both; }
+  .search-hero > :nth-child(4) { animation-delay: .08s; }
+  .search-hero > :nth-child(n+5) { animation-delay: .16s; }
+  .search-hero-team { animation: hero-fade 1.4s ease-out both; }
+}
+@keyframes hero-rise { from { opacity: 0; transform: translateY(10px); } }
+@keyframes hero-fade { from { opacity: 0; } }
+/* Frosted, so the search reads as the one thing in front of the mark; it lights up in the
+   mark's colours when focused. */
+.search-hero .search-hero-field input {
+  background: color-mix(in srgb, var(--surface-2) 72%, transparent);
+  backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+  box-shadow: 0 10px 30px color-mix(in srgb, var(--canvas) 55%, transparent);
+  transition: border-color .2s, box-shadow .2s;
+}
+.search-hero .search-hero-field input:focus {
+  border-color: var(--brand-mint);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--brand-mint) 18%, transparent),
+              0 0 36px color-mix(in srgb, var(--brand-teal) 30%, transparent);
+}
+
+/* ---------------- Zorro (components/zorro/) ----------------
+   The profile's helper: a robot hovering at the middle of the right edge. Opening his chat flies
+   him up (top transition, boosters lit by .moving) and the chat drops open below him. While it is
+   open, hovering the profile marks the block a click would hand him (.zorro-hover) and a dashed
+   tether ties the chat to the block he is talking about (.zorro-target). Desktop only. */
+/* left/top come from useZorroPosition (his spot, or where he flies to make room for his chat). */
+.zorro-avatar { position: fixed; z-index: 61; width: 80px; height: 112px; padding: 0; touch-action: none;
+  border: 0; background: none; cursor: grab; display: flex; flex-direction: column; align-items: center; color: inherit; font: inherit;
+  transition: top .8s cubic-bezier(.3, .9, .3, 1), left .8s cubic-bezier(.3, .9, .3, 1); animation: zorro-fly-in 1s cubic-bezier(.2, .8, .2, 1); }
+.zorro-avatar.dragging { cursor: grabbing; transition: none; }
+@keyframes zorro-fly-in { from { transform: translateX(140px) rotate(-12deg); opacity: 0; } 60% { opacity: 1; } to { transform: none; } }
+.zorro-avatar.moving .zorro-bot { transform: rotate(-4deg); }
+.zorro-avatar .zorro-bot { filter: drop-shadow(0 6px 10px color-mix(in srgb, var(--ai) 35%, transparent)); transition: transform .25s; }
+.zorro-avatar:hover:not(.moving) .zorro-bot { transform: scale(1.08); }
+.zorro-avatar:focus-visible { outline: 2px solid var(--ai); outline-offset: 2px; border-radius: 12px; }
+/* Two ion boosters under his body: a pilot glow at rest, full thrust while he flies. */
+.zorro-boosters { display: flex; gap: 10px; height: 26px; margin-top: -6px; }
+.zorro-boosters span { width: 8px; height: 10px; border-radius: 50% 50% 50% 50% / 30% 30% 70% 70%; transform-origin: top center;
+  background: linear-gradient(var(--brand-mint), var(--brand-teal) 45%, transparent); opacity: .55;
+  filter: blur(.5px); animation: zorro-flicker .18s ease-in-out infinite alternate; transition: height .2s, width .2s, opacity .2s; }
+.zorro-boosters span:nth-child(2) { animation-delay: .09s; }
+.zorro-avatar.moving .zorro-boosters span { width: 10px; height: 26px; opacity: 1;
+  box-shadow: 0 6px 14px color-mix(in srgb, var(--brand-mint) 60%, transparent); }
+@keyframes zorro-flicker { from { transform: scaleY(.85) scaleX(.95); } to { transform: scaleY(1.1) scaleX(1.05); } }
+.zorro-tag { margin-top: -2px; padding: 1px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; letter-spacing: .04em;
+  color: var(--text-1); background: color-mix(in srgb, var(--ai) 18%, var(--surface)); border: 1px solid color-mix(in srgb, var(--ai) 55%, transparent); }
+.zorro-avatar.open .zorro-tag { visibility: hidden; }
+.zorro-unread { position: absolute; top: 4px; right: 10px; width: 10px; height: 10px; border-radius: 50%; background: var(--brand-mint);
+  box-shadow: 0 0 0 3px var(--surface); }
+@keyframes zorro-arrive { from { opacity: 0; transform: translateY(10px) scale(.96); } to { opacity: 1; transform: none; } }
+@keyframes zorro-drop { from { opacity: 0; transform: translateY(-14px) scale(.94); } to { opacity: 1; transform: none; } }
+
+/* The chat drops open below him once he has flown up (the delay is his flight). */
+/* left/top/max-height come from useZorroPosition: below him, his right edge over its right edge. */
+.zorro-chat { position: fixed; z-index: 60; width: 390px;
+  display: flex; flex-direction: column; min-height: 0; transform-origin: top right;
+  background: var(--surface); border: 1px solid var(--ai); border-radius: 14px;
+  box-shadow: 0 16px 40px color-mix(in srgb, var(--zorro-visor) 50%, transparent), 0 0 0 4px color-mix(in srgb, var(--ai) 12%, transparent);
+  animation: zorro-drop .35s ease-out .45s both; }
+.zorro-chat::before { content: ""; position: absolute; top: -8px; right: 33px; width: 14px; height: 14px; transform: rotate(45deg);
+  background: var(--surface); border-left: 1px solid var(--ai); border-top: 1px solid var(--ai); }
+.zorro-saved { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 8px 0 0; padding-top: 8px;
+  border-top: 1px dashed var(--border); font-size: 12.5px; color: var(--text-1); }
+.answer-label { display: inline-block; margin-right: 4px; padding: 0 7px; border-radius: 999px; font-size: 10.5px; font-weight: 700;
+  letter-spacing: .03em; text-transform: uppercase; vertical-align: 1px; color: var(--warning);
+  background: var(--warning-soft); border: 1px solid color-mix(in srgb, var(--warning) 50%, transparent); }
+.zorro-head { display: flex; align-items: center; gap: 10px; padding: 10px 10px 8px 12px; border-bottom: 1px solid var(--border); }
+.zorro-who { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.25; }
+.zorro-who strong { font-size: 15px; letter-spacing: .02em; color: var(--text-1); }
+.zorro-topic { font-size: 12px; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.zorro-body { flex: 1; min-height: 0; overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 10px; }
+.zorro-intro { margin: 0; font-size: 13px; line-height: 1.5; color: var(--text-2); }
+.zorro-context { display: flex; flex-direction: column; gap: 4px; padding-top: 6px; border-top: 1px dashed var(--border); }
+.zorro-context:first-child { border-top: 0; padding-top: 0; }
+.zorro-context-title { font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--ai); }
+.zorro-quote { margin: 0; padding: 6px 10px; border-left: 3px solid var(--ai); background: var(--surface-2); border-radius: 0 6px 6px 0;
+  font-size: 12.5px; line-height: 1.45; color: var(--text-1); display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+.zorro-reply { align-self: stretch; padding: 8px 10px; font-size: 13.5px; line-height: 1.5; background: var(--surface-2);
+  border: 1px solid var(--border); border-radius: 10px 10px 10px 2px; animation: zorro-arrive .25s ease-out; }
+.zorro-links { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.zorro-links li { min-width: 0; max-width: 100%; }
+.zorro-links a { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; padding: 2px 8px 2px 3px; border-radius: 999px;
+  font-size: 12px; text-decoration: none; color: var(--text-1); background: var(--surface); border: 1px solid var(--border);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.zorro-links a:hover { border-color: var(--ai); }
+.zorro-link-n { display: inline-flex; align-items: center; justify-content: center; min-width: 16px; height: 16px; border-radius: 50%;
+  font-size: 10px; font-weight: 700; background: color-mix(in srgb, var(--ai) 25%, transparent); }
+.zorro-typing { display: inline-flex; gap: 4px; align-self: flex-start; padding: 10px 12px; border-radius: 10px; background: var(--surface-2); }
+.zorro-typing span { width: 6px; height: 6px; border-radius: 50%; background: var(--ai); animation: zorro-dot 1s ease-in-out infinite; }
+.zorro-typing span:nth-child(2) { animation-delay: .15s; }
+.zorro-typing span:nth-child(3) { animation-delay: .3s; }
+@keyframes zorro-dot { 0%, 100% { opacity: .3; transform: translateY(0); } 50% { opacity: 1; transform: translateY(-3px); } }
+.zorro-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.zorro-chips button { padding: 4px 10px; border-radius: 999px; font: inherit; font-size: 12px; cursor: pointer; color: var(--text-1);
+  background: color-mix(in srgb, var(--ai) 10%, transparent); border: 1px solid color-mix(in srgb, var(--ai) 45%, transparent); }
+.zorro-chips button:hover { border-color: var(--ai); background: color-mix(in srgb, var(--ai) 20%, transparent); }
+.zorro-input { display: flex; gap: 8px; align-items: flex-end; padding: 10px 12px; border-top: 1px solid var(--border); }
+.zorro-input .dock-field { flex: 1; min-width: 0; }
+.zorro-tether { position: fixed; inset: 0; z-index: 59; pointer-events: none; overflow: visible; }
+.zorro-tether line { stroke: var(--ai); stroke-width: 2; stroke-dasharray: 5 5; animation: zorro-march 1s linear infinite; }
+.zorro-tether circle { fill: var(--ai); }
+@keyframes zorro-march { to { stroke-dashoffset: -20; } }
+.zorro-target { outline: 2px solid var(--ai); outline-offset: 2px; border-radius: var(--radius); }
+.zorro-pointing .zorro-hover { outline: 1px dashed var(--ai); outline-offset: 2px; border-radius: var(--radius); cursor: help; }
+
+/* The wheel's way in: a pill with Zorro's face. */
+.zorro-ask { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px 3px 4px; border-radius: 999px; cursor: pointer;
+  font: inherit; font-size: 12px; font-weight: 600; color: var(--text-1); background: color-mix(in srgb, var(--ai) 12%, transparent);
+  border: 1px solid color-mix(in srgb, var(--ai) 55%, transparent); transition: background-color .15s, border-color .15s; }
+.zorro-ask:hover { background: color-mix(in srgb, var(--ai) 22%, transparent); border-color: var(--ai); }
+.zorro-ask:focus-visible { outline: 2px solid var(--ai); outline-offset: 2px; }
+.biz-detail-foot { display: flex; align-items: center; gap: 12px; margin-top: 16px; }
+.biz-detail-foot .biz-dots { margin-top: 0; }
+
+/* Zorro's face (ZorroBot.jsx) until the Rive file replaces it: same four moods. */
+.zorro-bot { flex: none; overflow: visible; }
+.zorro-bot .zorro-shell { fill: var(--surface-2); stroke: var(--ai); stroke-width: 2.5; }
+.zorro-bot .zorro-ear { fill: var(--ai); }
+.zorro-bot .zorro-stroke { stroke: var(--ai); stroke-width: 2.5; stroke-linecap: round; }
+.zorro-bot .zorro-antenna { fill: var(--ai); }
+.zorro-bot .zorro-visor { fill: var(--zorro-visor); }
+.zorro-bot .zorro-eye { fill: var(--brand-teal); transform-box: fill-box; transform-origin: center; animation: zorro-blink 4.5s infinite; }
+.zorro-bot .zorro-eye-arc { fill: none; stroke: var(--brand-mint); stroke-width: 3; stroke-linecap: round; }
+.zorro-bot .zorro-happy { opacity: 0; }
+.zorro-bot .zorro-core { fill: var(--brand-teal); }
+.zorro-bot .zorro-float { animation: zorro-float 3s ease-in-out infinite; }
+.zorro-bot .zorro-head { transform-box: fill-box; transform-origin: center bottom; transition: transform .3s; }
+.zorro-bot .zorro-look { transform: translate(var(--zorro-look-x), var(--zorro-look-y)); transition: transform .15s ease-out; }
+@keyframes zorro-float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-2px); } }
+@keyframes zorro-blink { 0%, 92%, 100% { transform: scaleY(1); } 95% { transform: scaleY(.1); } }
+.zorro-bot.mood-thinking .zorro-eyes { animation: zorro-scan 1.1s ease-in-out infinite; }
+.zorro-bot.mood-thinking .zorro-antenna { animation: zorro-pulse .8s ease-in-out infinite; }
+@keyframes zorro-scan { 0%, 100% { transform: translateX(-3px); } 50% { transform: translateX(3px); } }
+@keyframes zorro-pulse { 50% { fill: var(--brand-mint); } }
+.zorro-bot.mood-found .zorro-eyes { opacity: 0; }
+.zorro-bot.mood-found .zorro-happy { opacity: 1; }
+.zorro-bot.mood-found .zorro-core { fill: var(--brand-mint); }
+.zorro-bot.mood-none .zorro-eye { transform: scaleY(.35); animation: none; }
+.zorro-bot.mood-none .zorro-head { transform: rotate(-6deg); }
+@media (prefers-reduced-motion: reduce) {
+  .zorro-avatar, .zorro-chat, .zorro-boosters span, .zorro-reply, .zorro-typing span, .zorro-bot *, .zorro-tether line { animation: none !important; transition: none !important; }
+}
+
+/* ---------------- Team & ecosystem: team | investor detail | the field's investor map ----------------
+   Two columns until an investor is picked, then the detail opens between them (TeamSection.jsx). */
+.team-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: start; }
+/* The team is pushed left so the map gets the room; the detail opens between them. */
+.team-layout.with-map { grid-template-columns: minmax(0, 1fr) minmax(360px, 1.3fr); }
+/* Nothing open: the map takes the room the detail would. */
+.team-layout.with-map:not(.with-detail) .imap-grid { max-height: 440px; }
+.team-layout.with-map.with-detail { grid-template-columns: minmax(0, 1fr) minmax(220px, .7fr) minmax(320px, 1fr); }
+.team-main { min-width: 0; }
+/* People (TeamPeople.jsx): a strip of avatar tabs that scrolls sideways however many there are, and
+   the chosen person's card at reading size — the wheel's "one at a time", for a team. */
+.people { margin-bottom: 14px; }
+.people-strip { display: flex; gap: 6px; overflow-x: auto; padding: 2px 2px 8px; margin-bottom: 8px; scroll-snap-type: x proximity;
+  scrollbar-width: thin; mask-image: linear-gradient(90deg, var(--surface) 92%, transparent); }
+.person-tab { flex: none; scroll-snap-align: start; display: flex; flex-direction: column; align-items: flex-start; gap: 1px; max-width: 180px;
+  padding: 6px 12px; border: 1px solid var(--border); border-radius: 10px; background: none; cursor: pointer; font: inherit; color: var(--text-2); }
+.person-tab:hover { background: var(--surface-2); }
+.person-tab[aria-selected="true"] { border-color: var(--ai); background: color-mix(in srgb, var(--ai) 12%, var(--surface-2)); color: var(--text-1); }
+.person-tab:focus-visible { outline: 2px solid var(--ai); outline-offset: 1px; }
+.person-tab-name { max-width: 100%; font-size: 12px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.person-tab-role { font-size: 10px; letter-spacing: .04em; text-transform: uppercase; color: var(--text-3); }
+.person-card { display: flex; gap: 16px; align-items: flex-start; padding: 14px 16px; border-radius: 10px; background: var(--surface-2);
+  border: 1px solid var(--border); border-left: 4px solid var(--ai); animation: biz-in .3s ease-out; }
+.person-body { min-width: 0; }
+.person-body p { margin: 0; }
+.person-role { font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--text-2); }
+.person-name { margin-top: 2px !important; font-size: 17px; font-weight: 800; color: var(--text-1); }
+.person-bg { margin-top: 6px !important; font-size: 14.5px; line-height: 1.55; color: var(--text-1); text-wrap: pretty; }
+.person-links { margin-top: 6px !important; font-size: 12px; }
+
+/* Investors | Programmes | Partners | Customers (TeamSection Column): four columns of names, each
+   scrolling on its own when it is long, so a company with forty investors does not push the page. */
+.team-cols { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.team-col { min-width: 0; padding: 10px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-2); }
+/* Icon and count on one line, the label beneath at full width: four columns side by side are too
+   narrow for "PROGRAMMES" and a count on one line. */
+.team-col-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 5px; margin: 0 0 8px; font-size: 10.5px; font-weight: 700;
+  letter-spacing: .4px; text-transform: uppercase; color: var(--text-3); }
+.team-col-icon { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; border-radius: 5px;
+  color: var(--accent); background: var(--accent-soft); }
+.team-col-label { order: 3; flex: 1 0 100%; min-width: 0; overflow-wrap: break-word; }
+.team-col-head .agent-dot { flex: none; margin-left: auto; }
+/* With an investor's detail open between team and map, four columns would be too narrow to read. */
+.team-layout.with-detail .team-cols { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.team-col-list { list-style: none; margin: 0; padding: 0 2px 0 0; display: grid; gap: 2px; max-height: 220px; overflow-y: auto; scrollbar-width: thin; }
+/* Each name sits on a fading underline and lights its left half on hover, like a key-metric row. */
+.team-col-list li { position: relative; isolation: isolate; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 1px 0 2px;
+  background: linear-gradient(90deg, var(--border), transparent 90%) left bottom / 100% 1px no-repeat; }
+.team-col-list li:last-child { background: none; }
+.team-col-list li::before { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: 4px; pointer-events: none; opacity: 0;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 22%, transparent), transparent 60%);
+  box-shadow: inset 2px 0 0 var(--accent); transition: opacity .2s; }
+.team-col-list li:hover::before, .team-col-list li:focus-within::before { opacity: 1; }
+/* The whole highlighted row is the control, not only the words: a click beside a short name did nothing. */
+.team-pick { flex: 1 1 auto; min-width: 0; padding: 4px 6px; border: 1px solid transparent; border-radius: 6px; background: none; cursor: pointer; text-align: left;
+  font: inherit; font-size: 12px; line-height: 1.3; color: var(--text-1); overflow-wrap: break-word; max-width: 100%; }
+.team-pick.on { border-color: var(--ai); background: color-mix(in srgb, var(--ai) 14%, transparent); }
+.team-pick:focus-visible { outline: 2px solid var(--ai); outline-offset: 1px; }
+.inv-chip { display: inline-flex; align-items: center; gap: 6px; }
+.inv-chip.on { border-color: var(--ai); background: color-mix(in srgb, var(--ai) 14%, var(--surface-2)); }
+.inv-pick { padding: 0; border: 0; background: none; font: inherit; color: var(--text-1); cursor: pointer; }
+.inv-pick:hover { color: var(--ai); text-decoration: underline; }
+
+/* An agent's status: who is researching this, and when it last did. */
+.agent-line { display: inline-flex; align-items: center; gap: 4px; font-size: 11.5px; color: var(--text-2); white-space: nowrap; }
+.agent-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--brand-mint); }
+.agent-dot.busy { animation: zorro-dot 1s ease-in-out infinite; background: var(--ai); }
+
+/* The field's investors as a treemap (InvestorMap.jsx): tiles placed in percentages, shade by size. */
+.imap { min-width: 0; }
+.imap-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 10px; margin-bottom: 8px; }
+.imap-head h4 { margin: 0; font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--text-2); }
+.imap-grid { position: relative; list-style: none; margin: 0; padding: 0; aspect-ratio: 100 / 64; max-height: 340px; border-radius: 8px; overflow: hidden; }
+.imap-tile { position: absolute; box-sizing: border-box; padding: 1.5px; }
+.imap-tile button { width: 100%; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  padding: 4px; border: 0; border-radius: 5px; cursor: pointer; text-align: center; font: inherit; color: var(--text-1); overflow: hidden;
+  background: color-mix(in srgb, var(--brand-teal) var(--imap-fill), var(--surface-2)); transition: filter .15s, box-shadow .15s; }
+/* The company's own backers in the "how" hue, which stays distinct from teal in both themes. */
+.imap-tile.ours button { background: color-mix(in srgb, var(--flow-how) var(--imap-fill), var(--surface-2)); }
+.imap-tile button:hover { filter: brightness(1.12); }
+.imap-tile.on button { box-shadow: inset 0 0 0 2px var(--text-1); }
+/* Break between words, and hyphenate a long one, rather than "Europ / ean". */
+.imap-name { font-size: 12px; font-weight: 700; line-height: 1.2; overflow-wrap: break-word; hyphens: auto; }
+.imap-tile.small .imap-name { font-size: 10px; }
+.imap-initials { font-size: 10px; font-weight: 800; letter-spacing: .02em; }
+.imap-fig { font-size: 11.5px; font-weight: 600; opacity: .9; }
+.imap-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin: 6px 0 0; font-size: 11.5px; color: var(--text-2); }
+.imap-key { display: inline-block; width: 10px; height: 10px; margin-left: 6px; border-radius: 2px; background: color-mix(in srgb, var(--brand-teal) 70%, var(--surface-2)); }
+.imap-key.ours { margin-left: 0; background: color-mix(in srgb, var(--flow-how) 70%, var(--surface-2)); }
+.imap-skel { aspect-ratio: 100 / 64; max-height: 280px; border-radius: 8px; background: var(--surface-2); animation: shim 1.2s infinite; }
+.imap-empty { margin: 0; font-size: 12.5px; }
+
+/* One investor, opened between the team and the map (InvestorDetail.jsx). */
+.inv-detail { min-width: 0; padding: 12px; border: 1px solid var(--ai); border-radius: 10px; background: var(--surface-2); animation: zorro-arrive .25s ease-out; }
+.inv-detail-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+.inv-detail-head h4 { margin: 0; font-size: 15px; color: var(--text-1); }
+.inv-tag { display: inline-block; margin-top: 4px; padding: 1px 8px; border-radius: 999px; font-size: 11px; font-weight: 700;
+  color: var(--text-1); background: color-mix(in srgb, var(--ai) 20%, transparent); border: 1px solid color-mix(in srgb, var(--ai) 55%, transparent); }
+.inv-block { margin-top: 12px; }
+.inv-figure { margin: 2px 0; font-size: 18px; font-weight: 800; color: var(--text-1); }
+.inv-basis { margin: 0 0 4px; font-size: 12px; color: var(--text-2); }
+.inv-rounds { list-style: none; margin: 0 0 6px; padding: 0; display: grid; gap: 3px; font-size: 12.5px; color: var(--text-1); }
+.inv-lead { margin-left: 6px; padding: 0 6px; border-radius: 999px; font-size: 10px; font-weight: 700; text-transform: uppercase;
+  background: color-mix(in srgb, var(--ai) 20%, transparent); border: 1px solid color-mix(in srgb, var(--ai) 50%, transparent); }
+.inv-text { margin: 2px 0 0; font-size: 13px; line-height: 1.5; color: var(--text-1); }
+.refs { margin-left: 2px; font-size: 10px; }
+.refs a { margin-right: 2px; color: var(--text-3); text-decoration: none; }
+.refs a:hover { color: var(--accent); }
+.inv-facts { margin: 0; display: grid; gap: 6px; }
+.inv-facts div { display: grid; gap: 1px; }
+.inv-facts dt { font-size: 10.5px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--text-3); }
+.inv-facts dd { margin: 0; font-size: 12.5px; line-height: 1.4; color: var(--text-1); }
+
+/* ---------------- Zorro canvas (ZorroCanvas.jsx) ---------------- */
+.zc-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
+.zc-top h3 { margin: 0; }
+.zc-empty { margin: 0; font-size: 13px; line-height: 1.5; max-width: 72ch; }
+.zc-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(420px, 1fr)); gap: 12px; }
+.zc-card { min-width: 0; padding: 12px 14px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-2);
+  animation: zorro-arrive .3s ease-out; }
+.zc-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+.zc-head h4 { margin: 0; font-size: 14px; color: var(--text-1); }
+.zc-remove { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; padding: 0;
+  border: 0; border-radius: 50%; background: none; color: var(--text-3); cursor: pointer; }
+.zc-remove:hover { color: var(--text-1); background: var(--surface); }
+.zc-svg { display: block; width: 100%; height: auto; overflow: visible; }
+.zc-axes text { font-size: 10.5px; fill: var(--text-2); }
+.zc-grid line, .zc-axes .zc-grid { stroke: var(--chart-grid); stroke-width: 1; }
+.zc-axes .zc-base { stroke: var(--chart-axes); stroke-width: 1; }
+.zc-s1 { --zc: var(--canvas-s1); } .zc-s2 { --zc: var(--canvas-s2); } .zc-s3 { --zc: var(--canvas-s3); }
+.zc-s4 { --zc: var(--canvas-s4); } .zc-s5 { --zc: var(--canvas-s5); } .zc-s6 { --zc: var(--canvas-s6); }
+.zc-mark { fill: var(--zc); transition: opacity .15s; }
+.zc-mark:hover { opacity: .8; }
+.zc-line { fill: none; stroke: var(--zc); stroke-width: 2; stroke-linejoin: round; }
+.zc-dot { fill: var(--zc); stroke: var(--surface-2); stroke-width: 2; }
+.zc-hit { fill: transparent; }
+.zc-point:hover .zc-dot { r: 6; }
+.zc-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 4px 0 0; font-size: 12px; color: var(--text-2); }
+.zc-key { display: inline-block; width: 10px; height: 10px; margin-right: 5px; border-radius: 2px; background: var(--zc); vertical-align: -1px; }
+.zc-table-wrap { overflow-x: auto; }
+.zc-table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+.zc-table th, .zc-table td { padding: 6px 8px; text-align: left; border-bottom: 1px solid var(--border); color: var(--text-1); }
+.zc-table thead th { font-size: 10.5px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--text-3); }
+.zc-table tbody th { font-weight: 600; }
+.zc-note { margin: 6px 0 0; font-size: 12px; color: var(--text-2); }
+.zc-dim { opacity: .3; }
+.zc-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--border); }
+.zc-seg { display: inline-flex; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
+.zc-seg button, .zc-tool { padding: 3px 9px; border: 0; background: none; color: var(--text-2); font: inherit; font-size: 12px; cursor: pointer; }
+.zc-seg button + button { border-left: 1px solid var(--border); }
+.zc-tool { border: 1px solid var(--border); border-radius: 6px; }
+.zc-seg button:hover, .zc-tool:hover { color: var(--text-1); background: var(--surface); }
+.zc-seg button[aria-pressed="true"], .zc-tool[aria-pressed="true"] { color: var(--text-1); background: var(--surface); font-weight: 600; }
+.zc-ask { display: inline-flex; align-items: center; gap: 5px; margin-left: auto; }
+.zc-tools button:disabled { opacity: .6; cursor: default; }
+
+/* ---------------- Contact card, bottom right of Explore a startup (SearchHome.jsx) ---------------- */
+.home-contact { position: fixed; right: 24px; bottom: 24px; z-index: 5; display: flex; flex-direction: column; gap: 6px;
+  max-width: 300px; padding: 12px 14px; text-align: left; border: 1px solid var(--border); border-radius: 10px;
+  background: var(--surface-2); }
+.home-contact p { margin: 0 0 2px; font-size: 12.5px; font-weight: 600; color: var(--text-1); line-height: 1.4; }
+.home-contact a { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--accent); text-decoration: none; }
+.home-contact a:hover { text-decoration: underline; }
+
+/* ---------------- Email draft (zorro/EmailDraft.jsx): reviewed here, opened in Outlook ---------------- */
+.email-backdrop { position: fixed; inset: 0; z-index: 1000; display: flex; align-items: center; justify-content: center;
+  padding: 24px; background: var(--surface); background: color-mix(in srgb, var(--surface) 70%, transparent); }
+.email-draft { display: flex; flex-direction: column; gap: 10px; width: min(640px, 100%); max-height: calc(100vh - 48px); overflow: auto;
+  padding: 16px 18px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface-2); color: var(--text-1); }
+.email-draft header { display: flex; align-items: center; justify-content: space-between; }
+.email-draft h3 { display: inline-flex; align-items: center; gap: 8px; margin: 0; font-size: 15px; }
+.email-draft label { display: flex; flex-direction: column; gap: 4px; font-size: 11px; font-weight: 700; letter-spacing: .04em;
+  text-transform: uppercase; color: var(--text-3); }
+.email-draft input, .email-draft textarea { padding: 8px 10px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface);
+  color: var(--text-1); font: inherit; font-size: 13px; font-weight: 400; letter-spacing: 0; text-transform: none; }
+.email-draft textarea { resize: vertical; line-height: 1.5; }
+.email-draft input:focus, .email-draft textarea:focus { outline: none; border-color: var(--accent); }
+.email-note { margin: 0; font-size: 12px; color: var(--text-2); }
+.email-draft footer { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.email-open, .email-alt { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 6px; font-size: 13px;
+  text-decoration: none; cursor: pointer; font: inherit; }
+.email-draft .email-open, .email-draft .email-open:visited { background: var(--accent); color: var(--si-sys-color-text-on-accent, var(--surface));
+  font-weight: 700; border: 1px solid var(--accent); }
+.email-draft .email-open:hover { filter: brightness(1.08); }
+.email-alt { background: none; color: var(--text-1); border: 1px solid var(--border); }
+.email-open.off, .email-alt.off { opacity: .45; pointer-events: none; }
+.zorro-email { display: inline-flex; align-items: center; gap: 6px; margin-top: 6px; padding: 4px 10px; border: 1px solid var(--border);
+  border-radius: 6px; background: none; color: var(--accent); font: inherit; font-size: 12.5px; cursor: pointer; text-align: left; }
+.zorro-email:hover { background: var(--surface); }
+
+/* ---------------- Basic / advanced search (SearchHome.jsx, profile/AdvancedSearch.jsx) ---------------- */
+/* The field (and the options menu it opens) stacks above the toggle below it: the menu used to open
+   underneath the toggle, and "Mass search" could not be clicked. */
+.search-hero-field { z-index: 2; }
+.search-depth { display: inline-flex; gap: 0; margin-top: 12px; border: 1px solid var(--border); border-radius: 999px; padding: 3px;
+  background: var(--surface-2); }
+.search-depth button { display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 6px 16px; border: 0; border-radius: 999px;
+  background: none; color: var(--text-2); font: inherit; cursor: pointer; }
+.search-depth button strong { font-size: 13px; }
+.search-depth button span { font-size: 11px; color: var(--text-3); }
+.search-depth button[aria-pressed="true"] { background: var(--surface); color: var(--text-1); box-shadow: inset 0 0 0 1px var(--accent); }
+.search-depth button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.advanced-search { max-width: 640px; margin: 24px auto; padding: 24px; text-align: center; border: 1px solid var(--border); border-radius: 12px;
+  background: var(--surface-2); }
+.advanced-search h2 { margin: 0 0 8px; font-size: 18px; }
+.advanced-search p { margin: 0 0 16px; line-height: 1.5; }
+.advanced-search .advanced-run { position: static; height: 38px; }
+.inv-tagline { margin: 0; }
+/* A reviewer's own change to Team & ecosystem (TeamEdits.jsx): their yellow tag, a removal struck through. */
+.team-pick .team-mine { margin-left: 6px; vertical-align: 1px; }
+.team-pick.removed { text-decoration: line-through; color: var(--text-3); }
+.mine-note-head { display: flex; align-items: center; gap: 6px; margin: 0 0 4px; }

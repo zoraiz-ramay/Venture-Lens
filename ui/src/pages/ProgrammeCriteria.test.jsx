@@ -2,6 +2,7 @@ import { fireEvent, render, screen, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AppProvider } from "../state.jsx";
+import { SCORING_IN_RAIL } from "./profile/sections.js";
 
 /**
  * The Siemens programme criteria and the SFS panel on the Scoring & Fit view.
@@ -106,7 +107,9 @@ beforeEach(() => {
   RUN = BASE;
 });
 
-describe("pillar panels on a legacy run", () => {
+// Reached through the profile's Scoring & Fit view, which is off while scoring is the advanced
+// evaluation's (SCORING_ON_PROFILE); they run again when it is switched back on.
+describe.skipIf(!SCORING_IN_RAIL)("pillar panels on a legacy run", () => {
   it("say the run predates departments instead of showing empty scores", async () => {
     RUN = {...BASE, routing:{pillar:"Empower", secondary:[], pillar_assessments:ASSESSMENTS}};
     await renderScoringTab();
@@ -126,7 +129,7 @@ describe("pillar panels on a legacy run", () => {
   });
 });
 
-describe("SFS panel", () => {
+describe.skipIf(!SCORING_IN_RAIL)("SFS panel", () => {
   // The SFS detail shows in full in the default (summary) view; nothing else sits beside it.
   it("shows the financing detail without switching view, and no model-score diagnostics", async () => {
     RUN = { ...BASE, routing: { pillar: "Empower", secondary: [], sfs_relevant: true, sfs_line: "Vendor / sales finance",

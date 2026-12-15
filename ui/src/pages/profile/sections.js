@@ -15,18 +15,31 @@
  * the page (see useScrollSpy's `presentIds`), so a run with no market landscape simply has no
  * Competitors entry rather than an anchor pointing at nothing.
  */
-export const PROFILE_VIEWS = [
+/* Scoring belongs to the advanced evaluation, not to the profile a basic search returns. Until
+ * that search exists the profile shows none of it: no Scoring & Fit view, no route verdict in the
+ * header, no "x of 5 in the Market score" notes. The run still carries the assessment and the
+ * Scoring & Fit view still exists; this is the one switch that puts them back.
+ */
+export const SCORING_ON_PROFILE = false;
+
+/* The Scoring & Fit VIEW, though, is in the rail — between Profile and Market & Risk — so the
+ * assessment is one click away; the profile's own view stays free of it (SCORING_ON_PROFILE). */
+export const SCORING_IN_RAIL = true;
+
+const ALL_VIEWS = [
   {
     id: "Overview",
     label: "Profile",
+    // What the company is: figures and business side by side, then the team and its ecosystem, then
+    // news about the company. The score is Scoring & Fit's alone (its own view, below). The one-line
+    // summary and the old key facts (website, LinkedIn, Crunchbase, business model, group) are the
+    // header's.
     sections: [
       { id: "profile-key-metrics", label: "Key metrics" },
-      { id: "profile-executive-summary", label: "Executive summary" },
       { id: "profile-how-it-works", label: "How this startup works" },
       { id: "profile-team-ecosystem", label: "Team & ecosystem" },
-      { id: "profile-reference-customers", label: "Reference customers" },
-      { id: "profile-headcount-trend", label: "Headcount trend" },
-      { id: "profile-recent-signals", label: "Recent signals" },
+      { id: "profile-company-signals", label: "Company signals" },
+      { id: "profile-zorro-canvas", label: "Zorro canvas" },
     ],
   },
   {
@@ -52,6 +65,10 @@ export const PROFILE_VIEWS = [
       { id: "market-size", label: "Market size" },
       { id: "market-competitors", label: "Competitors" },
       { id: "market-peers", label: "Funded peers" },
+      // Market momentum (investors, competitors, corporates, governments). It lived on Profile and
+      // was its heaviest block while being about the market, not the company; Profile keeps only
+      // the signals that name the startup (profile-company-signals).
+      { id: "market-recent-signals", label: "Recent signals" },
       { id: "market-signals", label: "Signals & risks" },
     ],
   },
@@ -62,14 +79,17 @@ export const PROFILE_VIEWS = [
   },
 ];
 
+export const PROFILE_VIEWS = ALL_VIEWS.filter((v) => SCORING_IN_RAIL || v.id !== "Scoring & Fit");
+
 export const DEFAULT_VIEW = PROFILE_VIEWS[0].id;
 
 // id -> label, for the sections themselves. A <section> is a landmark, and a landmark without a
 // name is worse than no landmark: a screen-reader user jumping by region hears "region" six times
 // in a row. Reading the name from this registry rather than passing it at every call site keeps
 // the rail entry and the section it points at spelled identically by construction.
+// Read from every view, shown or not: the scoring panels still name their sections when rendered.
 const LABELS = Object.fromEntries(
-  PROFILE_VIEWS.flatMap((v) => v.sections.map((s) => [s.id, s.label])),
+  ALL_VIEWS.flatMap((v) => v.sections.map((s) => [s.id, s.label])),
 );
 
 export function sectionLabel(id) {

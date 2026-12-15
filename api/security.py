@@ -48,7 +48,7 @@ RATE_EXPENSIVE = (int(os.getenv("RATE_LIMIT_EXPENSIVE", "10")), 60.0)
 RATE_AUTH = (int(os.getenv("RATE_LIMIT_AUTH", "300")), 60.0)
 # Per partner key; the daily quota is each key's own (api/partner.py).
 RATE_PARTNER = (int(os.getenv("RATE_LIMIT_PARTNER", "10")), 60.0)
-_EXPENSIVE_PATHS = ("/api/evaluate", "/api/solve", "/api/ask")
+_EXPENSIVE_PATHS = ("/api/evaluate", "/api/ask")
 _AUTH_PATHS = ("/api/auth/login", "/api/auth/callback", "/api/auth/me", "/api/auth/logout")
 # External platforms, authenticated by API key and nothing else: a session cookie is not read
 # here, and a partner key opens nothing outside this prefix.

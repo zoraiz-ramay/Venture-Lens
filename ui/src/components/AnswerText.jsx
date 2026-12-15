@@ -7,7 +7,9 @@ import React from "react";
 
    Never HTML: the text is model output, so it is only ever turned into React elements. */
 
-const TOKEN = /(\*\*[^*]+\*\*|\[\d+\])/g;
+// {{Label}} is a kind-of-figure tag ("Estimated", "Reported"…) Zorro's replies are turned into by
+// ZorroChat; the model never writes the braces itself.
+const TOKEN = /(\*\*[^*]+\*\*|\[\d+\]|\{\{[A-Za-z -]{2,20}\}\})/g;
 const BULLET = /^\s*[-*•]\s+/;
 const TABLE = /^\s*\|.*\|\s*$/;
 const NOT_COVERED = /^\s*not covered:/i;
@@ -15,6 +17,7 @@ const NOT_COVERED = /^\s*not covered:/i;
 function Inline({ text, sources }) {
   return String(text).split(TOKEN).map((part, i) => {
     if (/^\*\*[^*]+\*\*$/.test(part)) return <strong key={i}>{part.slice(2, -2)}</strong>;
+    if (/^\{\{[^}]+\}\}$/.test(part)) return <span key={i} className="answer-label">{part.slice(2, -2)}</span>;
     const cite = part.match(/^\[(\d+)\]$/);
     if (!cite) return part;
     const s = sources?.[Number(cite[1]) - 1];

@@ -237,3 +237,20 @@ def test_scoring_that_never_reads_fit_starts_while_fit_is_still_running(offline,
     dep = {"id": "di", "label": "Digital Industries", "interests": ["machine vision"], "demo": True}
     result = _run(df, tools, department=dep)
     assert result["fit"]["_overlapped"] is True
+
+
+# --------------------------------------------------------------------------- basic and advanced
+
+def test_a_basic_search_researches_the_profile_and_stops_before_any_scoring(offline):
+    df, tools = offline
+    seen = []
+    basic = _run(df, tools, depth="basic", on_partial=lambda s, d: seen.append(s))
+    assert basic["depth"] == "basic" and basic["found"] is True and basic["company"] == "Acme Vision"
+    assert basic["profile"] and "deep_profile" in basic and "summary" in basic and basic["facts"]
+    for absent in ("score", "routing", "fit", "verification", "trend", "traction", "assessment"):
+        assert absent not in basic
+    assert not {"score", "routing", "trend", "fit", "verification", "traction"} & set(seen)
+    advanced = _run(df, tools)
+    assert "depth" not in advanced and {"score", "routing", "trend"} <= set(advanced)
+    # The same profile either way: a basic search is the advanced one's first half, not another answer.
+    assert basic["profile"] == advanced["profile"] and basic["deep_profile"] == advanced["deep_profile"]

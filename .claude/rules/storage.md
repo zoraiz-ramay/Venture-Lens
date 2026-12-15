@@ -49,6 +49,19 @@ shared, the record of who asked for it is private.**
   sessions, so it can say who is online but never how many sessions there have been.
 - `saved_views` — grid views keyed on the `oid`; they used to be `localStorage` and so belonged
   to a browser rather than a person.
+- `my_fields` — a reviewer's own figure for one of the fact sheet's five metrics, set through
+  Zorro when they ask (`/api/ask` persona `zorro`, validated by `core.chat.zorro_action`), with its
+  label, basis and source URL. Keyed on the `oid` and the casefolded company name; read by `GET` and
+  cleared by `DELETE /api/runs/{id}/my-fields`. Never written into a run, never shown to anyone
+  else, never read by scoring.
+- `my_team` — a reviewer's own changes to Team & ecosystem through Zorro (`TEAM` line, validated by
+  `core.chat.zorro_team`): add / remove / note on investors, programmes, partners or customers.
+  `GET`/`DELETE /api/runs/{id}/my-team`. Theirs alone; never in a run, never scored.
+- Named-list lookups (`relations`, `customers`) store the `names` they researched. A stored answer is
+  served only while it covers every name the profile now lists; otherwise only the new names are
+  researched and merged in (`api/main._stored_answer`), so a programme found later gets its detail.
+- `my_canvas` — Zorro's tables and charts for a reviewer on a company, as validated specs with their
+  sources, newest `CANVAS_KEEP` (24) kept; `GET`/`DELETE /api/runs/{id}/canvas`. Theirs alone.
 - `chat_threads` — the assistant's conversations, one per reviewer and company (`thread_key` is
   the company name, casefolded; `""` is the dock with no startup open), newest `CHAT_KEEP` kept.
   `/api/ask` appends each answered turn itself, so an answer that lands after the reviewer moved

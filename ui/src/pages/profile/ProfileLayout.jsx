@@ -17,12 +17,13 @@ import { PROFILE_VIEWS, viewById } from "./sections.js";
  */
 export default function ProfileLayout({ view, onSelectView, children }) {
   const current = viewById(view);
+  const views = PROFILE_VIEWS;
   const ids = useMemo(() => current.sections.map((s) => s.id), [current]);
   const stickyOffset = useStickyOffset();
   const { activeId, presentIds, pin } = useScrollSpy(ids, stickyOffset);
 
   // Only the sections actually rendered, so the rail never offers an anchor that goes nowhere:
-  // Recent signals exists only when the run found signals, Competitors only when the market wave
+  // Company signals exists only when a signal names the startup, Competitors only when the market wave
   // named any.
   const railSections = useMemo(
     () => current.sections.filter((s) => presentIds.includes(s.id)),
@@ -48,7 +49,7 @@ export default function ProfileLayout({ view, onSelectView, children }) {
 
   return (
     <div className="profile-body">
-      <ProfileSectionNav views={PROFILE_VIEWS} activeView={current.id} onSelectView={onSelectView}
+      <ProfileSectionNav views={views} activeView={current.id} onSelectView={onSelectView}
                          sections={railSections} activeId={activeId} onNavigate={pin} />
       {/* Named region rather than a bare div: the rail is a landmark, and the thing it controls
           has to be reachable as one too, or a screen-reader user can jump to the navigation and

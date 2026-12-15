@@ -1,5 +1,10 @@
 import { test, expect } from "@playwright/test";
 import { RUN_FIXTURE } from "./fixtures.js";
+import { SCORING_IN_RAIL } from "../src/pages/profile/sections.js";
+
+// The profile reaches Scoring & Fit only while scoring is on it; it is the advanced evaluation's
+// for now (SCORING_ON_PROFILE), and this file runs again when it is switched back on.
+test.skip(!SCORING_IN_RAIL, "Scoring & Fit is off the profile until advanced search exists.");
 
 /* Scoring & Fit per department, end to end in a browser: the legacy route for a run assessed
    before departments, the pillar-based page for a department run, switching to a department with

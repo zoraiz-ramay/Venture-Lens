@@ -2,7 +2,7 @@ import React from "react";
 import { describe, expect, it } from "vitest";
 import { render, screen, within } from "@testing-library/react";
 import MarketTab from "./MarketTab.jsx";
-import { viewById } from "./sections.js";
+import { SCORING_ON_PROFILE, viewById } from "./sections.js";
 
 /**
  * Market & Risk reads as figures first and prose on demand, every figure with its source, and an
@@ -53,9 +53,15 @@ describe("MarketTab", () => {
     expect(within(size).getByText("36.1%")).toBeInTheDocument();
     expect(within(size).getByRole("link", { name: "gminsights.com, source for the market size" }))
       .toHaveAttribute("href", "https://www.gminsights.com/chemical-recycling");
-    // Each figure on the Market score's own bands, read from the same cited figure.
-    expect(within(size).getByRole("img", { name: "Market size: $ 815 Million, Small market, 1 of 5" })).toBeInTheDocument();
-    expect(within(size).getByText("Very high growth · 5 of 5 in the Market score")).toBeInTheDocument();
+    if (SCORING_ON_PROFILE) {
+      // Each figure on the Market score's own bands, read from the same cited figure.
+      expect(within(size).getByRole("img", { name: "Market size: $ 815 Million, Small market, 1 of 5" })).toBeInTheDocument();
+      expect(within(size).getByText("Very high growth · 5 of 5 in the Market score")).toBeInTheDocument();
+    } else {
+      // Scoring is the advanced evaluation's: the figures stand without the score's bands.
+      expect(within(size).queryByRole("img")).toBeNull();
+      expect(within(size).queryByText(/in the Market score/)).toBeNull();
+    }
   });
 
   it("draws no rubric band for a figure the Market score did not read from a citation", () => {
@@ -96,6 +102,6 @@ describe("MarketTab", () => {
 
   it("lays its sections out in the rail's order, so the scroll-spy marks the one being read", () => {
     const { container } = page();
-    expect([...container.querySelectorAll("section")].map((s) => s.id)).toEqual(viewById("Market & Risk").sections.map((s) => s.id));
+    expect([...container.querySelectorAll("section.profile-section")].map((s) => s.id)).toEqual(viewById("Market & Risk").sections.map((s) => s.id));
   });
 });

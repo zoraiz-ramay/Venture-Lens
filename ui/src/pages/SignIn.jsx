@@ -81,7 +81,7 @@ export default function SignIn() {
     <div className="signin">
       <main className="signin-card" aria-labelledby="signin-title">
         <div className="signin-brand">
-          <span className="signin-mark" aria-hidden="true">SI</span>
+          <img className="signin-mark" src="/logo.png" alt="" aria-hidden="true" />
           <h1 id="signin-title" className="signin-title">Venture Lens</h1>
         </div>
         <p className="signin-lede">Startup evaluation for Siemens partnership decisions.</p>

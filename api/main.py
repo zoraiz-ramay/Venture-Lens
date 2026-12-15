@@ -1,6 +1,6 @@
 """FastAPI backend for the Siemens Startup Evaluation Agent.
 
-Wraps the existing core pipeline (evaluate / solve / search) behind a REST API so a
+Wraps the existing core pipeline (evaluate / search) behind a REST API so a
 proper frontend (React, Tracxn-style) can drive it. Run history persists in SQLite.
 
 Run locally:   uvicorn api.main:app --reload --port 8000
@@ -31,7 +31,7 @@ import glob
 import pandas as pd
 
 import core
-from core.solve import solve_problem, load_challenges, set_challenge_status
+from core.solve import load_challenges, set_challenge_status
 from core.chat import run_brief
 from core import s3 as _s3
 from api import store
@@ -47,9 +47,8 @@ log = logging.getLogger(__name__)
 
 
 # ---------------------------------------------------------------- local applications file
-# The local Siemens applications Excel (pitch-form rows + pdfs/ of decks) is searched
-# ONLY in problem mode (/api/solve) — "which of our applicants could solve this problem?".
-# General name search and evaluation stay on the GlassDollar API.
+# The local Siemens applications Excel (pitch-form rows + pdfs/ of decks). General name search
+# and evaluation stay on the GlassDollar API.
 # Set GLASSDOLLAR_XLSX or drop the file in DATA_DIR.
 def _find_local_xlsx() -> str:
     cand = os.getenv("GLASSDOLLAR_XLSX", "").strip()
@@ -164,10 +163,8 @@ app.include_router(evidence_router)
 from api.tracxn import router as tracxn_router, client_for as tracxn_client_for
 app.include_router(tracxn_router)
 from api.jobs import router as jobs_router
-from api.routes_solve import router as solve_router
 from api import workspace
 app.include_router(jobs_router)
-app.include_router(solve_router)
 from api.interests import router as interests_router
 app.include_router(interests_router)
 from api.assessments import router as assessments_router
@@ -187,15 +184,12 @@ class EvaluateBody(BaseModel):
     do_web: bool = True
     save: bool = True
     refresh: bool = Field(False, description="Force a fresh evaluation, bypassing the cache")
+    # "basic" researches the profile only (core/pipeline.py); "advanced" adds Scoring & Fit and
+    # Market & Risk. Advanced by default, so an older client keeps getting what it always got.
+    depth: Literal["basic", "advanced"] = "advanced"
     # Accepted from older clients and ignored: every evaluation is assessed for all departments
     # and recommends the best one for Collaborate.
     department_id: str | None = Field(None, max_length=60, pattern=r"^[A-Za-z0-9_-]+$")
-
-
-class SolveBody(BaseModel):
-    problem: str = Field(..., min_length=3, max_length=2000,
-                         description="Problem statement to find solver startups for")
-    do_web: bool = True
 
 
 class AskTurn(BaseModel):
@@ -210,6 +204,11 @@ class AskBody(BaseModel):
     # history would be an unbounded prompt. The conversation itself is stored (store.chat_threads),
     # but only for the reviewer to resume it; what the model reads is still these turns.
     history: list[AskTurn] = Field(default_factory=list, max_length=12)
+    # "zorro": the profile's helper (core.chat._ZORRO_SYSTEM). His conversation lives on the page for
+    # one visit, so it is not added to the reviewer's assistant thread.
+    persona: Literal["assistant", "zorro"] = "assistant"
+    # Zorro revising a chart already on the canvas: his CANVAS replaces that item rather than adding one.
+    canvas_target: int | None = Field(None, ge=1)
 
 
 # Neither of the two bodies below carries a `reviewer` any more: it is taken from the
@@ -420,6 +419,12 @@ def _evaluation_cached(name, body, user):
         cached = workspace.private_latest(user.oid, name, "*", key)
     else:
         cached = store.latest_department_run(name, "*", key)
+    if cached is None and body.depth == "basic" and not tracxn_client_for(user):
+        # A basic search is served by any fresh run of the company — an advanced one holds the same
+        # profile and more. An advanced search is never served a basic run: it would have no score.
+        latest = store.latest_run_for_alias(name)
+        if latest and latest.get("found", True) and _freshness(latest.get("run_created_at", ""))["status"] == "fresh":
+            cached = latest
     if cached:
         cached["cached"] = True
         cached["freshness"] = _freshness(cached.get("run_created_at", ""))
@@ -456,7 +461,8 @@ def _run_evaluation(name: str, body: "EvaluateBody", principal, on_partial=None,
         emit = on_partial or (lambda s, d: None)
         with flight.slot(queued(emit)):
             return _fresh_evaluation(name, body, principal, emit, user, departments, tracxn, started)
-    key = flight.flight_key(name, "refresh" if body.refresh else "")
+    # Per depth: an advanced request that joined a basic run in flight would get no score.
+    key = flight.flight_key(name, "refresh" if body.refresh else "", body.depth)
 
     led = []
 
@@ -477,7 +483,7 @@ def _run_evaluation(name: str, body: "EvaluateBody", principal, on_partial=None,
 
 def _fresh_evaluation(name, body, principal, on_partial, user, departments, tracxn,
                       started: float | None = None) -> dict:
-    if departments and not body.refresh and not tracxn:
+    if departments and not body.refresh and not tracxn and body.depth == "advanced":
         # Recent research exists (a one-department run, or one assessed against older catalogs):
         # it is reused and only the department assessments are redone — as a NEW run, never a
         # rewrite of the old one.
@@ -494,7 +500,7 @@ def _fresh_evaluation(name, body, principal, on_partial, user, departments, trac
         res = core.evaluate(name, None, core.DEFAULT_TOOLS_CSV, do_web=body.do_web, df=df,
                             use_web_cache=not body.refresh, on_partial=on_partial, tracxn=tracxn,
                             departments=departments, prior_runs=store.prior_runs_for(name),
-                            team_record=store.latest_enrichment(name, "team"))
+                            team_record=store.latest_enrichment(name, "team"), depth=body.depth)
     finally:
         if token is not None:
             core.web.reset_cache_private(token)
@@ -623,78 +629,6 @@ def my_view_delete(name: str, user: Principal = Depends(current_user)) -> dict:
     if not store.delete_view(user.oid, name):
         raise HTTPException(status_code=404, detail=f"No saved view named {name!r}.")
     return {"deleted": name}
-
-
-def applications_catalog() -> dict:
-    """The applications workbook as Solve a Problem's search catalog (core/catalogs.py)."""
-    from core import catalogs
-    if not _LOCAL_XLSX:
-        return catalogs.applications_catalog_from_df(None)
-    return catalogs.applications_catalog(_LOCAL_XLSX)
-
-
-@app.post("/api/solve")
-def solve(body: SolveBody, user: Principal = Depends(current_user)) -> dict:
-    return run_solve(body, user)
-
-
-def run_solve(body: SolveBody, user: Principal, on_partial=None) -> dict:
-    """Find startups for a problem. ``on_partial`` is the jobs worker's hook (api/jobs.py): the
-    interpretation and the applicants reach the page while the market is still being searched.
-    Not a route parameter: a callable must never be something a request can supply."""
-    from api.routes_solve import attach_runs
-    from api import routes_solve
-    import hashlib
-    import json
-    import time
-    from api.auth import sessions
-
-    problem = body.problem.strip()
-    if len(problem) < 3:
-        raise HTTPException(422, "Describe your problem in at least three characters.")
-    llm = core.LLMClient(model=os.getenv("SCOUTING_LLM_MODEL", ""))
-    tracxn = tracxn_client_for(user, llm)
-    applications = applications_catalog()
-    plan = routes_solve.plan_for(problem, llm)
-    if plan is not None:
-        # A count, list or lookup question (core/ask.py). Cached per reviewer like a search, and
-        # keyed on the stored runs too: a company evaluated since is part of the next count.
-        signature = json.dumps([problem.casefold(), tracxn.cache_identity if tracxn else "", llm.model,
-                                applications.get("checksum", ""), list(store.runs_signature())],
-                               sort_keys=True, default=str)
-        key = f"ask:v1:{user.oid}:" + hashlib.sha256(signature.encode()).hexdigest()
-        cached = sessions().get(key)
-        if cached:
-            return {**cached, "cached": True}
-        started = time.monotonic()
-        result = routes_solve.run_question(problem, plan, user=user, llm=llm, tracxn=tracxn,
-                                           applications=applications, on_partial=on_partial)
-        result.update(cached=False, elapsed_seconds=round(time.monotonic() - started, 1))
-        market = result.get("market") if isinstance(result.get("market"), dict) else {}
-        if result.get("kind") == "answer" and market.get("status") != "unavailable":
-            sessions().put(key, result, 600)
-        return result
-    signature = json.dumps([problem.casefold(), body.do_web, tracxn.cache_identity if tracxn else "", bool(_gd_key()),
-                            llm.model, llm.provider, llm.base_url, applications.get("checksum", "")], sort_keys=True)
-    key = f"scout:v2:{user.oid}:" + hashlib.sha256(signature.encode()).hexdigest()
-    cached = sessions().get(key)
-    if cached:
-        return {**cached, "cached": True}
-    started = time.monotonic()
-    # Private provider responses must not enter the shared SQLite-backed completion cache.
-    token = core.web.set_cache_private(True) if tracxn else None
-    try:
-        result = solve_problem(problem, llm=llm, do_web=body.do_web, use_glassdollar=bool(_gd_key()),
-                               applications=applications, tracxn=tracxn, on_partial=on_partial)
-    finally:
-        if token is not None:
-            core.web.reset_cache_private(token)
-    attach_runs(result)
-    result.update(cached=False, elapsed_seconds=round(time.monotonic() - started, 1))
-    found = result["applicants"] or result["market"]
-    if found and not any("unavailable" in s["status"] for s in result["sources"]):
-        sessions().put(key, result, 600)
-    return result
 
 
 @app.get("/api/runs")
@@ -976,7 +910,9 @@ def run_contacts(run_id: int, refresh: bool = False, user: Principal = Depends(c
 
 
 @app.post("/api/runs/{run_id}/lookup/{kind}")
-def run_lookup(run_id: int, kind: Literal["funding", "headcount", "signals"], refresh: bool = False,
+def run_lookup(run_id: int, kind: Literal["funding", "headcount", "signals", "investor_industry", "customers",
+                                          "relations"],
+               refresh: bool = False,
                user: Principal = Depends(current_user)) -> dict:
     """Funding rounds with investor profiles, a sourced headcount, or dated momentum signals in the
     company's market (core/traction_lookup.py, core/market_signals.py).
@@ -990,7 +926,81 @@ def run_lookup(run_id: int, kind: Literal["funding", "headcount", "signals"], re
     company = str(res.get("company", ""))
     return in_background(f"{user.oid}:{run_id}:{kind}:{int(refresh)}",
                          lambda: _lookup_now(kind, res, company, user, refresh),
-                         ready=None if refresh else lambda: store.latest_enrichment(company, kind) or None)
+                         ready=None if refresh else lambda: _stored_answer(kind, res, company))
+
+
+# The agents that research a list of names the profile gives them: a stored answer is served only
+# while it covers every name now listed. Served whole regardless, a programme the team search found
+# after the first research never got researched — its detail stayed empty until someone refreshed.
+_NAMED = {"relations": "relations", "customers": "customers"}
+
+
+def _names_for(kind: str, res: dict, company: str) -> list[str]:
+    return _relation_names(res, company) if kind == "relations" else _customer_names(res)
+
+
+def _researched(stored: dict, kind: str) -> set[str]:
+    """The names a stored answer covers: those it was asked about (``names``, kept since this was
+    added), else those it has rows for — a name researched and not found is not asked about again."""
+    names = stored.get("names") or [r.get("name") for r in stored.get(_NAMED[kind]) or []]
+    return {str(n).casefold() for n in names if n}
+
+
+def _stored_answer(kind: str, res: dict, company: str) -> dict | None:
+    stored = store.latest_enrichment(company, kind) or None
+    if stored and kind in _NAMED:
+        covered = _researched(stored, kind)
+        if any(n.casefold() not in covered for n in _names_for(kind, res, company)):
+            return None
+    return stored
+
+
+def _agent_llm():
+    """The client the profile's research agents use: AGENT_MODEL on the gateway when it is set."""
+    from core.config import AGENT_MODEL
+    from core.llm import openai_api_key
+    return core.LLMClient(model=AGENT_MODEL) if AGENT_MODEL and openai_api_key() else core.LLMClient()
+
+
+def _investor_names(res: dict, company: str) -> list[str]:
+    """Every investor the profile names: the evaluation's, the team search's and the funding
+    rounds', in that order, once each. The agent researches these and cannot add to them."""
+    team = store.latest_enrichment(company, "team") or {}
+    funding = store.latest_enrichment(company, "funding") or {}
+    names = [x.get("name") for x in ((res.get("deep_profile") or {}).get("commercial") or {}).get("investors") or []]
+    names += [x.get("name") for x in team.get("investors") or []]
+    for r in funding.get("rounds") or []:
+        names += list(r.get("lead_investors") or []) + list(r.get("investors") or [])
+    seen, out = set(), []
+    for n in names:
+        key = str(n or "").strip().casefold()
+        if key and key not in seen:
+            seen.add(key)
+            out.append(str(n).strip())
+    return out[:15]
+
+
+def _relation_names(res: dict, company: str) -> list[str]:
+    """The programmes and partners the profile lists: the team search's, else the evaluation's."""
+    team = store.latest_enrichment(company, "team") or {}
+    dp = res.get("deep_profile") or {}
+    rows = (team.get("programs") or dp.get("programs") or []) + (team.get("partners") or dp.get("partners") or [])
+    seen, out = set(), []
+    for r in rows:
+        name = str((r or {}).get("name") or "").strip()
+        if name and name.casefold() not in seen:
+            seen.add(name.casefold())
+            out.append(name)
+    return out[:16]
+
+
+def _customer_names(res: dict) -> list[str]:
+    """The reference customers the profile shows (ui ReferenceCustomers.namedCustomers): the ones the
+    traction rubric counted, else the research's named accounts."""
+    division = next((d for d in (res.get("traction") or {}).get("divisions") or [] if d.get("id") == "customers"), {})
+    counted = [i.get("name") for i in division.get("items") or [] if i.get("counted") and i.get("name")]
+    names = counted or [n for n in (res.get("deep_profile") or {}).get("reference_customers") or [] if isinstance(n, str)]
+    return [str(n).strip() for n in names if str(n).strip()][:12]
 
 
 def _lookup_now(kind: str, res: dict, company: str, user: Principal, refresh: bool) -> dict:
@@ -1010,6 +1020,34 @@ def _lookup_now(kind: str, res: dict, company: str, user: Principal, refresh: bo
         # and this one missed is still a signal, so the page keeps it, marked by when it was found.
         if out.get("provider") in ("tracxn", "web"):
             out = merge_signals(out, store.latest_enrichment(company, "signals"), out.get("retrieved_at", ""))
+    elif kind == "investor_industry":
+        # The Team & ecosystem agent: each investor's money across the company's industry.
+        from core.traction_lookup import investor_industry_details
+        own = (store.latest_enrichment(company, "funding") or {}).get("rounds") or []
+        out = investor_industry_details(company, _investor_names(res, company), own_rounds=own, website=website,
+                                        niche=str((res.get("trend") or {}).get("niche") or ""),
+                                        llm=_agent_llm(), tracxn=tracxn, refresh=refresh)
+    elif kind in _NAMED:
+        # The ecosystem agent (programmes and awards, partners) or the customer agent: what each one
+        # is and does with the startup. Without a refresh only the names the stored answer has not
+        # covered are researched, and merged into it.
+        from core.traction_lookup import customer_details, relation_details
+        fetch = relation_details if kind == "relations" else customer_details
+        names = _names_for(kind, res, company)
+        stored = None if refresh else store.latest_enrichment(company, kind)
+        todo = [n for n in names if n.casefold() not in _researched(stored, kind)] if stored else names
+        if stored and not todo:
+            return stored
+        out = fetch(company, todo, website=website, llm=_agent_llm(), tracxn=tracxn, refresh=refresh)
+        if stored and out.get("provider") in ("tracxn", "web"):
+            rows = stored.get(_NAMED[kind]) or []
+            have = {r["name"].casefold() for r in rows}
+            out = {**stored, **{k: v for k, v in out.items() if k not in (_NAMED[kind], "sources")},
+                   _NAMED[kind]: rows + [r for r in out.get(_NAMED[kind]) or [] if r["name"].casefold() not in have],
+                   "sources": (stored.get("sources") or []) + [x for x in out.get("sources") or []
+                                                               if x not in (stored.get("sources") or [])]}
+        if out.get("provider") in ("tracxn", "web"):
+            out["names"] = sorted({*_researched(stored or {}, kind), *(n.casefold() for n in todo)}) if stored else names
     else:
         fetch = funding_details if kind == "funding" else headcount_details
         out = fetch(company, website=website, llm=llm, tracxn=tracxn, refresh=refresh)
@@ -1159,6 +1197,113 @@ def my_chat_clear(run_id: int | None = None, user: Principal = Depends(current_u
     return {"cleared": store.clear_chat(user.oid, key)}
 
 
+def _zorro_reply(out: dict, user: Principal, company: str, canvas_target: int | None = None) -> dict:
+    """Zorro may end a reply with a SET_FIELD line when the reviewer asked him to set one of the
+    profile's figures. It is applied here for that reviewer alone (store.my_fields) — never to the
+    run, never to anyone else's view, never to a score — and the reply says what was saved."""
+    answer = out.get("answer", "")
+    # Out of scope: the marker the prompt asks for becomes the one fixed refusal, with nothing else.
+    if answer.strip().startswith(core.chat.ZORRO_OFF_TOPIC):
+        return {**out, "answer": core.chat.ZORRO_REFUSAL, "evidence": [], "provider": "zorro", "refused": True}
+    text, action = core.chat.zorro_action(answer)
+    text, canvas = core.chat.zorro_canvas(text)
+    text, email = core.chat.zorro_email(text)
+    text, team = core.chat.zorro_team(text)
+    out = {**out, "answer": text}
+    if team and company:
+        # The reviewer's own change to Team & ecosystem: their view alone, never the run or a score.
+        out["team_saved"] = store.set_my_team(user.oid, company, **team)
+        out["team"] = store.list_my_team(user.oid, company)
+    if email:
+        # A draft for the reviewer to open in their own mail client; nothing is sent from here.
+        out["email"] = core.chat.email_with_sources(email, out.get("evidence") or [])
+    if action and company:
+        out["saved"] = store.set_my_field(user.oid, company, **action)
+        out["fields"] = store.list_my_fields(user.oid, company)
+    # A table or chart goes on the reviewer's canvas only with the sources its reply cites: a figure
+    # drawn without one would be the one thing this app must never show.
+    sources = [e for e in out.get("evidence") or [] if str(e.get("url") or "").startswith("http")]
+    if canvas and company and sources:
+        spec = {**canvas, "sources": sources[:6]}
+        updated = store.update_canvas(user.oid, company, canvas_target, spec) if canvas_target else None
+        out["canvas_item"] = updated or store.add_canvas(user.oid, company, spec)
+    elif canvas:
+        # Said, never silent: a reviewer who asked for a chart and saw nothing drawn had no way to know why.
+        out["canvas_note"] = ("Not drawn on your canvas: no source came back for its figures. Ask again, "
+                              "or ask for the figures with their sources first.")
+    return out
+
+
+@app.get("/api/runs/{run_id}/my-team")
+def my_team(run_id: int, user: Principal = Depends(current_user)) -> dict:
+    """This reviewer's own changes to the company's Team & ecosystem, made through Zorro."""
+    res = _run_for(run_id, user)
+    return {"team": store.list_my_team(user.oid, str(res.get("company", "")))}
+
+
+@app.delete("/api/runs/{run_id}/my-team/{list_name}/{name}")
+def my_team_clear(run_id: int, list_name: Literal["investors", "programmes", "partners", "customers"], name: str,
+                  user: Principal = Depends(current_user)) -> dict:
+    res = _run_for(run_id, user)
+    company = str(res.get("company", ""))
+    store.clear_my_team(user.oid, company, list_name, name)
+    return {"team": store.list_my_team(user.oid, company)}
+
+
+@app.get("/api/runs/{run_id}/canvas")
+def my_canvas(run_id: int, user: Principal = Depends(current_user)) -> dict:
+    """The tables and charts this reviewer asked Zorro for on this company's profile."""
+    res = _run_for(run_id, user)
+    return {"items": store.list_canvas(user.oid, str(res.get("company", "")))}
+
+
+class CanvasStyleBody(BaseModel):
+    type: Literal["table", "bar", "line"] | None = None
+    color_by: Literal["series", "category"] | None = None
+    highlight: str | None = Field(None, max_length=60)
+    sort: Literal["", "desc", "asc"] | None = None
+    title: str | None = Field(None, min_length=1, max_length=120)
+
+
+@app.patch("/api/runs/{run_id}/canvas/{item_id}")
+def my_canvas_restyle(run_id: int, item_id: int, body: CanvasStyleBody, user: Principal = Depends(current_user)) -> dict:
+    """Restyle a chart in place — type, colours, highlight, order, title — with no model call: how a
+    chart is drawn is the reviewer's to change; what it says is Zorro's, from sources."""
+    res = _run_for(run_id, user)
+    company = str(res.get("company", ""))
+    item = next((i for i in store.list_canvas(user.oid, company) if i["id"] == item_id), None)
+    if item is None:
+        raise HTTPException(404, "No such chart on your canvas.")
+    patch = body.model_dump(exclude_none=True)
+    restyled = core.chat.canvas_restyle({k: v for k, v in item.items() if k not in ("id", "created_at")}, patch)
+    if restyled is None:
+        raise HTTPException(422, "That change does not fit this chart.")
+    return {"item": store.update_canvas(user.oid, company, item_id, restyled)}
+
+
+@app.delete("/api/runs/{run_id}/canvas/{item_id}")
+def my_canvas_delete(run_id: int, item_id: int, user: Principal = Depends(current_user)) -> dict:
+    res = _run_for(run_id, user)
+    company = str(res.get("company", ""))
+    store.delete_canvas(user.oid, company, item_id)
+    return {"items": store.list_canvas(user.oid, company)}
+
+
+@app.get("/api/runs/{run_id}/my-fields")
+def my_fields(run_id: int, user: Principal = Depends(current_user)) -> dict:
+    """The figures this reviewer set for themselves on this company's profile, through Zorro."""
+    res = _run_for(run_id, user)
+    return {"fields": store.list_my_fields(user.oid, str(res.get("company", "")))}
+
+
+@app.delete("/api/runs/{run_id}/my-fields/{field}")
+def my_field_clear(run_id: int, field: str, user: Principal = Depends(current_user)) -> dict:
+    res = _run_for(run_id, user)
+    company = str(res.get("company", ""))
+    store.clear_my_field(user.oid, company, field)
+    return {"fields": store.list_my_fields(user.oid, company)}
+
+
 @app.post("/api/ask")
 def ask(body: AskBody, user: Principal = Depends(current_user)) -> dict:
     """The assistant: the evaluation in focus first, then the reviewer's own Tracxn connection,
@@ -1183,10 +1328,12 @@ def ask(body: AskBody, user: Principal = Depends(current_user)) -> dict:
     try:
         out = core.chat_assistant(body.question, llm=llm, tracxn=tracxn, context_company=company,
                                   context_brief=brief, history=[t.model_dump() for t in body.history],
-                                  run_facts=facts)
+                                  run_facts=facts, persona=body.persona)
     finally:
         if token is not None:
             core.web.reset_cache_private(token)
+    if body.persona == "zorro":
+        return _zorro_reply(out, user, company, body.canvas_target)
     try:
         store.append_chat(user.oid, thread, [
             {"role": "user", "text": body.question},

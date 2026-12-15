@@ -1,5 +1,6 @@
 import { test, expect } from "@playwright/test";
 import { RUN_FIXTURE } from "./fixtures.js";
+import { SCORING_IN_RAIL } from "../src/pages/profile/sections.js";
 
 test("a batch continues across pages and restores after reload", async ({ page }, testInfo) => {
   const jobs = new Map(); let complete = false; let submissions = 0;
@@ -33,12 +34,14 @@ test("a batch continues across pages and restores after reload", async ({ page }
   await page.screenshot({path:testInfo.outputPath("mass-search.png"),fullPage:true});
   await page.getByRole("button",{name:"Evaluate 10 startups"}).click();
   await expect(page.getByRole("link",{name:"Open research"})).toHaveCount(10);
-  await page.goto("/workspace"); complete=true; await page.goto("/");
+  await page.goto("/explore"); complete=true; await page.goto("/");
   await page.getByText("Your research session (10)",{exact:true}).click();
   await expect(page.getByText("Startup evaluation · complete")).toHaveCount(10);
   expect(submissions).toBe(1);
   await page.getByRole("link",{name:"Open research"}).first().click();
   await expect(page.getByRole("heading",{name:/Startup 1/})).toBeVisible();
+  // The rest walks Scoring & Fit, which is off the profile until advanced search exists.
+  if (!SCORING_IN_RAIL) return;
   await page.getByRole("button",{name:"Scoring & Fit",exact:true}).click();
   await page.getByRole("button",{name:"Open Siemens Fit details"}).click();
   await expect(page.getByRole("button",{name:/^Empower:/})).toBeVisible();

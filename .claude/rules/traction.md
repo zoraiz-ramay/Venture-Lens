@@ -42,3 +42,27 @@ gap between the two across the corpus is the calibration signal.
   it, and a web row only if it cites a source the search used. The result is stored and served to
   the next reader (see "What a run produces is stored" below); it is never written into the run's
   `result_json`, so it cannot move a score.
+
+- **The Team agent sizes investors from rounds, not from a model's totals.** Asked for each
+  investor's total in a sector, the model repeated whatever one report it found, and two runs of the
+  same question returned two unrelated top tens. So `INVESTOR_INDUSTRY` asks for the sector's largest
+  rounds (company, date, amount, investors, each cited), adds the company's own rounds from its
+  funding lookup, and `_aggregate` sums each investor's rounds in EUR (`config.FX_TO_EUR`;
+  `text.parse_money` now reads "yuan"/"renminbi" as CNY, which it had taken for dollars). Placeholder
+  names ("and others") are dropped. It runs on `AGENT_MODEL` when that is set, else `LLM_MODEL`.
+  gpt-6.1-sol was measured slower (145s, over the 90s search limit) and no more accurate than
+  gpt-6-luna. The search gets 180s (`search_timeout`), since a dozen rounds with their investors is a
+  long answer.
+  A second pass (`INVESTOR_ROUNDS`, one search) asks for the survey's top `DEEPEN_MAX` (6) investors'
+  own rounds in the survey's sector, by name: the dozen-round sample alone credits an investor with
+  only the rounds that made the cut. `_merge_rounds` keeps a round both passes found once (same
+  company and month, or the next month with an amount within 15%: Agility's $400M came back dated
+  March and April), joining the investors each report names; the company is never its own sector's
+  investor. Measured on Humanoid: NVIDIA's three humanoid rounds held (Figure ×2, NEURA), Brookfield,
+  Microsoft and OpenAI were added to Figure's rounds. gpt-6.1-sol on the second pass timed out at
+  180s (Dec 2026), a second measurement of the same result. The detail says the figure is the full
+  size of each round joined, since an investor's own share is rarely published.
+
+- **The ecosystem agent** (`RELATIONS`, lookup `relations`) researches the programmes and partners
+  the profile lists: what each is and what it does with the company, cited per row, names never added.
+

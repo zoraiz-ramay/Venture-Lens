@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 /**
@@ -66,7 +66,10 @@ describe("Profile founders", () => {
       { name: "Andreas Wagner", role: "Co-founder" }, { name: "Alexandre Kremer", role: "Co-founder" },
       { name: "Dr. Andreas Wagner", role: "CEO", background: "PhD, Cambridge" }] } };
     render(<OverviewTab res={res} />);
-    expect(screen.getAllByText(/Andreas Wagner/)).toHaveLength(1);
-    expect(screen.getByText(/PhD, Cambridge/)).toBeInTheDocument();     // the duplicate's detail is kept
+    // One person, one tab — and the duplicate's detail is kept on that person's card.
+    const tabs = screen.getAllByRole("tab").filter((t) => /Andreas Wagner/.test(t.textContent));
+    expect(tabs).toHaveLength(1);
+    fireEvent.click(tabs[0]);
+    expect(screen.getByText(/PhD, Cambridge/)).toBeInTheDocument();
   });
 });

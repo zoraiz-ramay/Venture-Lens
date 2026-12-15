@@ -6,11 +6,11 @@ paths:
 ## Frontend map
 
 Routes (`ui/src/App.jsx`): `/` Home, a bare search landing that evaluates whatever you type ·
-`/workspace` **Solve a Problem** (`pages/solve/`, see below) · `/explore` the companies grid, labelled **Databases** (route deliberately
+`/explore` the companies grid, labelled **Databases** (route deliberately
 unchanged so saved-view links keep resolving); `?db=applications|tools|xcelerator|needs` opens one of
 the reference catalogs instead (`pages/DatabaseCatalog.jsx`, served by `api/databases.py`, word search,
 no model call), and the tab strip above both names every database the app reads · `/startup/:id` Profile · `/saved` · `/alerts` ·
-`/ask` · `/settings` · `/admin` (rail entry hidden unless `/api/auth/me` reports `is_admin`; the
+`/settings` · `/admin` (rail entry hidden unless `/api/auth/me` reports `is_admin`; the
 page itself explains a 403 rather than 404ing, so a shared link is diagnosable). API client:
 `ui/src/api.js`. Shared state: `ui/src/state.jsx`.
 
@@ -96,6 +96,114 @@ spread the pattern to other views. SFS has no popup — its verdict is a finding
 to open — and the old "Total score" panel is gone: it repeated the summary's total and component
 tiles (its formula is in the summary's detailed view; `#scoring-total` still lands there).
 iX moves an `aria-label` off the `<ix-modal>` host, so tests find a popup by its header text.
+
+**Second exception: the Profile view's opening pair.** The product owner asked for the score to
+leave the Profile view and for the figures and the business to open it side by side: the fact sheet
+(`profile-key-metrics`, `FactSheet` in `OverviewTab.jsx` — Employees, Founded, Funding, Revenue,
+Location as an icon-led `<dl>`, each with its provenance chip) beside "How this startup works"
+drawn as a hub (`BusinessFlow.jsx` — the company in the centre, the five steps clockwise from the
+top as CSS grid areas, numbered; the `<ol>` stays in reading order for screen readers). The pair is
+a flex "sidebar" row (`.profile-glance`) that wraps to full width when the hub's 560px no longer
+fits beside the sheet, and the hub itself falls back to a numbered column below 620px of its own
+width (a container query). Same cost as ScoreGrid: the two share a top, so the rail marks How this
+startup works while the pair is in view. Everything below them stays one column.
+
+**Scoring & Fit is a rail view, between Profile and Market & Risk (`SCORING_IN_RAIL`).** The Profile
+view itself shows no scores (`SCORING_ON_PROFILE` stays false: no route pills, SFS badge,
+department line or "assessing…" in the header, no "x of 5 in the Market score" bands).
+
+**Basic and advanced search.** Home offers Basic (default: the profile only) or Advanced (adds
+Scoring & Fit and Market & Risk); `research.start({depth})` → `/api/jobs` → `pipeline.evaluate(depth)`.
+On a basic run (`res.depth === "basic"`) those two views render `AdvancedSearch.jsx`, whose "Run
+advanced search" starts one for the company. Refresh data keeps the run's own depth.
+
+**Header.** Name, stage, age and the whole summary (no More/Less: everything in the head is shown),
+then the old Key facts (`HeaderLinks.jsx`): the business model as its label only ("B2B" —
+`modelLabel`; the sentence after it repeated the summary), group, website, LinkedIn, Crunchbase. A recalled link keeps its "unverified" chip (`WebSourced.jsx`).
+No Key facts section, no Siemens-relationship line. The actions are one quiet group, Refresh data |
+Watch (a toggle with a filled star), plus a Companies back link.
+
+**Zorro canvas** (`ZorroCanvas.jsx`, `profile-zorro-canvas`, after Company signals). This holds the
+tables and charts a reviewer asked Zorro for, theirs alone (`store.my_canvas`), newest first. Each is a
+spec validated by `core.chat.zorro_canvas` and kept only with the sources its reply cited. Bar and line
+charts are drawn here in iX's categorical order (`--canvas-s1..6`, six series at most): one y-axis,
+thin marks, recessive grid, a legend for two or more series, a tooltip per mark, and the numbers as
+a hidden table. An empty canvas offers Zorro's drawing questions (`canvasTopic`).
+
+**The Profile view says what the company is; the score is Scoring & Fit's alone.** No total, route
+verdict, top risk or next step on Profile (the old `DecisionCard` is gone). Each fact appears once:
+the one-line summary is the header's alone (no Executive summary section repeats it), location is
+the fact sheet's (it carries the provenance chip), stage is the header's, and the Siemens
+relationship is a Key facts row (always shown, "None found" included). Key facts and Headcount
+trend open folded (`Section collapsible`; a link to a folded section opens it). Market-wide Recent
+signals live under Market & Risk; Profile shows only the ≤2 that name the startup (`CompanySignals`,
+same cached lookup; no link off to Market & Risk). Text helpers in
+`profile/text.js` only remove or shorten — `dropFiller` strips "the provided information does not
+specify…" sentences (mirrors `core/summarize.drop_filler`), `BusinessFlow.distinctSteps` drops a
+clause an earlier step already said.
+
+**Zorro, the profile's helper (`components/zorro/`).** A robot hovering at the middle of the right
+edge. He can be dragged anywhere, or moved with the arrow keys (Shift for bigger steps), and
+`useZorroPosition` remembers the spot in localStorage, a per-viewer convenience. His chat opens
+below him; when there is no room he flies up to just under the sticky header (`--profile-sticky-h`)
+with his boosters lit (`.moving`, also while dragged), then returns. While the chat is open,
+clicking any text or figure on the profile hands it to him (`pointable`: a row or paragraph inside
+`.profile-body-main`/`.profile-head`, never a control; `aria-hidden` icon text left out).
+`data-zorro-field` on a key metric offers that metric's own questions and answers nothing until one
+is picked; `data-zorro-investor` offers the investor's industry-wide investing. The wheel's "Ask
+Zorro about this" is the only Zorro button on the page. He asks `/api/ask` with `persona: "zorro"`
+(`core/chat.py` `_ZORRO_SYSTEM`): he always searches, keeps to three lines, cites only what he used,
+and labels estimated figures (rendered as tags via `AnswerText`'s `{{Label}}` token).
+
+**A reviewer's own figures.** Asked to set or label a key metric ("label revenue as 80 million"),
+Zorro ends his reply with a `SET_FIELD` line. `core.chat.zorro_action` validates it: only the five
+fact-sheet fields, a short value, a known label (else "Your figure") and a real URL. The API saves it
+for that reviewer alone (`store.my_fields`). On the fact sheet it shows as just the value and its
+yellow label tag; the basis is the tooltip. The figure is a button, and clicking it reveals an undo
+icon for that box only; the chat confirms the save but carries no undo. It is never written into a
+run, never shown to anyone else, never read by scoring.
+
+**A click hands a box to Zorro; it never searches by itself.** Clicking boxes without asking replaces
+the last heading in the chat rather than stacking one per click.
+
+The chat names no provider, except "Not checked against a source" for an answer from model memory,
+and shows only the links a reply cites (`citedSources`, max 3). The tether is re-read on every
+scroll frame. His face (`ZorroBot.jsx`) is an SVG placeholder with four moods and pointer-following
+eyes; the Rive file will replace it on the same moods. Desktop only.
+
+**Team & ecosystem: team | detail | the sector's investor map.** On the left are the people
+(`TeamPeople.jsx`: a strip of name tabs that scrolls sideways however many there are, and one card at
+reading size; no avatar) and four columns of names: Investors, Programmes and awards, Partners,
+Customers — no counts, each whole row a button, no "New" on a programme, and a programme's detail
+does not repeat its kind. Zorro can change them for the reviewer alone (`TeamEdits.jsx`,
+`store.my_team`): an addition or note carries a yellow tag, a removal stays struck through, and the
+item's detail shows the note and an undo. Each
+column scrolls on its own and carries no links. The columns go 2×2 while a detail is open. Picking
+any name, or a tile on the map, opens its detail between the columns and the map: `InvestorDetail`
+(the rounds behind its total, plus the investor profile) or `ProgrammeDetail`/`PartnerDetail`/
+`CustomerDetail` (`EcosystemDetail.jsx`). Sources there are superscript numbers (`SourceRefs.jsx`),
+each a link with the page's name as its tooltip, never "Source:" lines. Reference customers are the
+Customers column (`ecosystem.namedCustomers`); the customer agent (lookup `customers`) feeds their
+detail, and its state is the column's dot. On the right is the Team agent's treemap (`InvestorMap.jsx`,
+lookup `investor_industry`, `aspect-ratio` 100/64, at most 340px tall). The agent names the broader
+sector, finds its largest rounds, and adds the company's own from the funding lookup.
+`core/traction_lookup._aggregate` sums each investor's rounds, displayed in their own currency when
+they share one ($152M beside a "$152 million" round, never €131M) and "≈$" when they do not. The
+company's backers are always kept, in the `--flow-how` hue. Opening or closing a detail glides the columns and the map to their new boxes (`useGlide`, FLIP,
+off under reduced motion). The map carries no agent line or Refresh; its legend is "Backs <company> ·
+Others", and its tooltip says tiles are sized by the rounds backed. With nothing open it grows to
+440px.
+
+**Profile header and signals.** The head carries no "Web-sourced" or "Works with Siemens" badge; the
+relationship is a Key facts row. Company signals match the company's name case-sensitively
+(`namesCompany(…, {caseSensitive: true})`), because "Humanoid" is also an ordinary word and every
+market signal about "humanoid robots" had passed as its news. The headcount trend is off the
+profile.
+
+**Zorro's scope.** He helps only with the startup, its industry and the companies around it. A request
+for code is refused before any model call (`core.chat.zorro_out_of_scope`); anything else off-topic
+comes back as `OFF_TOPIC`, which the API turns into `ZORRO_REFUSAL`. Solve a Problem and the Ask AI
+dock were removed: Zorro is the only assistant.
 
 **The rail is the page's only navigation.** A pipeline ribbon (`Input › Enrich › … › Route`) and a
 tab bar used to stack above it. The ribbon rendered all seven steps as done on every finished run,

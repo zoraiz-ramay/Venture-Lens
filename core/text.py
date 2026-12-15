@@ -99,8 +99,9 @@ _SYMBOLS = {"us$": "USD", "ca$": "CAD", "c$": "CAD", "au$": "AUD", "a$": "AUD", 
             "hk$": "HKD", "$": "USD", "€": "EUR", "£": "GBP", "₹": "INR", "¥": "JPY"}
 _ISO = ("USD", "EUR", "GBP", "CHF", "SAR", "AED", "INR", "JPY", "CNY", "RMB", "SEK", "NOK",
         "DKK", "PLN", "CAD", "AUD", "SGD", "HKD", "ILS", "BRL", "KRW", "QAR", "TRY")
+# "2.5 billion yuan" was read as an assumed-dollar amount — eight times too large in EUR.
 _CURRENCY_WORDS = {"euro": "EUR", "euros": "EUR", "dollar": "USD", "dollars": "USD",
-                   "pounds": "GBP", "rupees": "INR"}
+                   "pounds": "GBP", "rupees": "INR", "yuan": "CNY", "renminbi": "CNY"}
 _MONEY_MAG = {"k": 1e3, "thousand": 1e3, "m": 1e6, "mn": 1e6, "mln": 1e6, "mio": 1e6, "million": 1e6,
               "millions": 1e6, "b": 1e9, "bn": 1e9, "bln": 1e9, "mrd": 1e9, "billion": 1e9, "billions": 1e9,
               "trillion": 1e12, "trillions": 1e12, "tn": 1e12,
@@ -122,7 +123,7 @@ _MONEY = re.compile(
     rf"(?:\s*(?:-|–|—|to)\s*(?P<c2>{_CUR})?\s*(?P<n2>{_MNUM})\s*(?P<m2>{_MMAG})?)?"
     # A trailing currency must not be followed by a number: in "Seed 2023 $2.3M" that "$" belongs
     # to 2.3M, and taking it made the year a USD 2023 and left the real amount without a currency.
-    rf"\s*(?P<c3>(?:{_CUR}|\beuros?\b|\bdollars?\b|\bpounds\b|\brupees\b)(?!\s*[\d.]))?", re.I)
+    rf"\s*(?P<c3>(?:{_CUR}|\beuros?\b|\bdollars?\b|\bpounds\b|\brupees\b|\byuan\b|\brenminbi\b)(?!\s*[\d.]))?", re.I)
 
 
 def _money_number(s: str, has_magnitude: bool) -> float | None:

@@ -3,8 +3,10 @@ import { iconArrowRight, iconTrendDownward, iconTrendUpward } from "@siemens/ix-
 import { BandScale } from "../../components/charts.jsx";
 import ConfirmedTag from "../../components/ConfirmedTag.jsx";
 import Icon from "../../components/Icon.jsx";
+import { SCORING_ON_PROFILE } from "./sections.js";
 import Section from "./Section.jsx";
 import MarketSignalCards, { Figures, isUrl } from "./MarketSignalCards.jsx";
+import MarketSignals from "./MarketSignals.jsx";
 import { MARKET_SCALES } from "./scoring/presentation.js";
 import { Sources, hostOf } from "./scoring/TractionLookup.jsx";
 
@@ -89,8 +91,10 @@ function Trend({ t, sources }) {
   );
 }
 
-/* Where a cited figure falls on the Market score's bands, when the score read the same figure. */
+/* Where a cited figure falls on the Market score's bands, when the score read the same figure.
+   Part of scoring, so it is shown only while scoring is on the profile (SCORING_ON_PROFILE). */
 function Rubric({ criterion, figure, scale, value }) {
+  if (!SCORING_ON_PROFILE) return null;
   if (!criterion || criterion.basis !== "cited_figure" || value == null) return null;
   return (
     <>
@@ -189,10 +193,13 @@ function Peers({ items, searched }) {
 export default function MarketTab({ res }) {
   const t = res.trend || {};
   if (!t.label || t.method === "disabled") {
-    return (
+    // Recent signals are looked up on their own (core/market_signals.py), so a run with no trend
+    // analysis still has them.
+    return (<>
       <div className="empty"><div className="big">◔</div><h4>No market analysis</h4>
         <p>Trend analysis was disabled or returned nothing for this run.</p></div>
-    );
+      <MarketSignals res={res} />
+    </>);
   }
   const landscape = t.landscape || {};
   // A run from before the landscape wave has none of the four keys at all, which is a different
@@ -206,6 +213,7 @@ export default function MarketTab({ res }) {
       <Size size={landscape.market_size || null} investors={landscape.active_investors || []} searched={searched} market={market} />
       <Competitors items={landscape.competitors || []} searched={searched} />
       <Peers items={landscape.funded_peers || []} searched={searched} />
+      <MarketSignals res={res} />
       <Section id="market-signals">
         <h3>Signals &amp; risks</h3>
         <MarketSignalCards signals={t.signals || []} risks={res.routing?.risks || []} />

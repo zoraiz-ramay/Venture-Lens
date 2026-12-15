@@ -1,4 +1,4 @@
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AppProvider } from "../state.jsx";
@@ -61,3 +61,31 @@ describe("Assess button", () => {
     expect(api.startJobs.mock.calls[0][0]).toMatchObject({ kind: "evaluate", names: ["Radical Dot"] });
   });
 });
+
+describe("contact card", () => {
+  it("offers the Siemens for Startups team by email and on SharePoint", () => {
+    renderHome();
+    const card = screen.getByRole("complementary", { name: "To reach out for further analysis or consultation" });
+    expect(within(card).getByRole("link", { name: "startups.t@siemens.com" })).toHaveAttribute("href", "mailto:startups.t@siemens.com");
+    const sp = within(card).getByRole("link", { name: "Siemens for Startups on SharePoint" });
+    expect(sp).toHaveAttribute("href", "https://siemens.sharepoint.com/sites/startups/SitePages/DepartmentHome.aspx");
+    expect(sp).toHaveAttribute("target", "_blank");
+  });
+});
+
+describe("search depth", () => {
+  it("runs a basic search unless advanced is chosen", async () => {
+    renderHome();
+    const field = screen.getByRole("textbox", { name: "Search a startup" });
+    fireEvent.change(field, { target: { value: "Acme" } });
+    fireEvent.keyDown(field, { key: "Enter" });
+    await waitFor(() => expect(api.startJobs).toHaveBeenCalledTimes(1));
+    expect(api.startJobs.mock.calls[0][0]).toEqual(expect.objectContaining({ names: ["Acme"], depth: "basic" }));
+    fireEvent.click(within(screen.getByRole("group", { name: "Search depth" })).getByRole("button", { name: /Advanced search/ }));
+    fireEvent.change(field, { target: { value: "Beta" } });
+    fireEvent.keyDown(field, { key: "Enter" });
+    await waitFor(() => expect(api.startJobs).toHaveBeenCalledTimes(2));
+    expect(api.startJobs.mock.calls[1][0]).toEqual(expect.objectContaining({ names: ["Beta"], depth: "advanced" }));
+  });
+});
+

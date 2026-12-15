@@ -173,8 +173,13 @@ def evaluate(name: str, glassdollar_path: str, tools_path: str, do_web: bool = T
              df: "pd.DataFrame" = None, on_step=None, use_web_cache: bool = True,
              on_partial=None, tracxn=None, department: dict | None = None,
              prior_runs: list | None = None, departments: list | None = None,
-             team_record: dict | None = None) -> dict:
-    """Run the full pipeline for one startup.
+             team_record: dict | None = None, depth: str = "advanced") -> dict:
+    """Run the pipeline for one startup.
+
+    ``depth="basic"`` researches the profile only — the company, its summary, people, programmes,
+    investors and customers, from the database row, the web search and the company's own site — and
+    stops there: no claim verification, Siemens fit, market trend, scoring or routing. It is what
+    the Profile view shows; Scoring & Fit and Market & Risk need ``"advanced"``, the full pipeline.
 
     ``departments`` assesses the startup for every listed department at once: research, Empower
     and Connect once, Collaborate per department, headed by the department whose needs it answers
@@ -205,7 +210,8 @@ def evaluate(name: str, glassdollar_path: str, tools_path: str, do_web: bool = T
         with _run_records() as records:
             web.set_search_subject(name)
             return records(_evaluate(name, glassdollar_path, tools_path, do_web, df, on_step,
-                                     on_partial, tracxn, department, prior_runs, departments, team_record))
+                                     on_partial, tracxn, department, prior_runs, departments, team_record,
+                                     depth))
     finally:
         web.reset_cache_enabled(token)
 
@@ -255,7 +261,9 @@ def _with_degraded(result: dict, failures: list) -> dict:
 def _evaluate(name: str, glassdollar_path: str, tools_path: str, do_web: bool = True,
               df: "pd.DataFrame" = None, on_step=None, on_partial=None, tracxn=None,
               department: dict | None = None, prior_runs: list | None = None,
-              departments: list | None = None, team_record: dict | None = None) -> dict:
+              departments: list | None = None, team_record: dict | None = None,
+              depth: str = "advanced") -> dict:
+    basic = depth == "basic"
     # Optional progress callback: on_step(step_label, status) where status is one of
     # "running" | "done" | "error". Reporting must never break the evaluation itself.
     def _step(label: str, status: str = "running") -> None:
@@ -418,9 +426,7 @@ def _evaluate(name: str, glassdollar_path: str, tools_path: str, do_web: bool = 
                               "profile_researching": True})
 
         jobs = {
-            "verification": _spawn("verification", _verify),
             "summary": _spawn("summary", summarize_offering, row, local["pitch_pdf"], llm),
-            "fit": _spawn("fit", match_siemens_tools, row, local["pitch_pdf"], tools, llm),
             # deep structured profile: founders / advisors / programs / parent group / commercial.
             # Enrichment's site pages and search results go in as futures: the branch waits for
             # each only where it first reads it (core/profile.research_profile).
@@ -428,8 +434,14 @@ def _evaluate(name: str, glassdollar_path: str, tools_path: str, do_web: bool = 
                               _Pick(site, "site"), _Pick(searched, "web"), _profile_progress, known_team),
             # trend uses niche keywords derived inside analyze_trend (stage 1); we pass an empty
             # list here and it derives its own terms. Kicked off early so it runs in parallel.
-            "trend": _spawn("trend", analyze_trend, row, "", [], llm, do_web),
         }
+        if not basic:
+            # Everything the Profile view does not read: the claim checks, Siemens fit and the market.
+            jobs.update({
+                "verification": _spawn("verification", _verify),
+                "fit": _spawn("fit", match_siemens_tools, row, local["pitch_pdf"], tools, llm),
+                "trend": _spawn("trend", analyze_trend, row, "", [], llm, do_web),
+            })
         # Collected as they land rather than in a fixed order. The five branches differ by tens of
         # seconds — the profile chain alone runs four recall nets — and awaiting them in a written
         # order meant a summary that finished in three seconds sat unread until the slowest branch
@@ -466,6 +478,8 @@ def _evaluate(name: str, glassdollar_path: str, tools_path: str, do_web: bool = 
                                   "deep_profile": deep_profile, "profile_researching": False})
             else:
                 _emit(section, done[section])
+            if basic:
+                continue
             if (deps and trend_free is None and "trend" not in done
                     and all(s in done for s in ("verification", "summary", "profile"))):
                 # Team & Ecosystem, the pillar concepts, Collaborate and Empower read the trend
@@ -492,6 +506,9 @@ def _evaluate(name: str, glassdollar_path: str, tools_path: str, do_web: bool = 
                 f_empower = _submit(ex, "pipeline.pillars", _pillar_after, early["prep"], "Empower",
                                     {**(trend_free or research), "fit": done["fit"], "company": company}, llm)
         _step("REVIEW", "done")
+        if basic:
+            return _basic_result(name, row, source, provider_status, llm, enriched.result(), done, priors,
+                                 carried, traction_inputs, _emit)
 
         fit = done["fit"]
         verification, summary, trend = done["verification"], done["summary"], done["trend"]
@@ -580,6 +597,28 @@ def _evaluate(name: str, glassdollar_path: str, tools_path: str, do_web: bool = 
         # disagrees with the stored result is worse than no partial.
         _emit("score", result["score"])
     _emit("routing", result["routing"])
+    return result
+
+
+def _basic_result(name, row, source, provider_status, llm, enrichment, done, priors, carried,
+                  traction_inputs, _emit) -> dict:
+    """A basic search's result: the profile and what it rests on, marked ``depth: "basic"`` so the
+    page offers an advanced search where scoring would be, rather than an empty score."""
+    deep_profile = done["profile"]["profile"]
+    profile, profile_sources = _header_profile(row, deep_profile, source)
+    facts = enrichment["facts"] + done["profile"]["facts"]
+    _emit("facts", [f.as_dict() for f in facts])
+    engine = f"{llm.provider}:{llm.model}" if llm.available else "offline-fallback"
+    if source == "web":
+        engine += " · web-sourced"
+    result = {"found": True, "depth": "basic", "source": source, "engine": engine,
+              "provider_status": {"tracxn": provider_status},
+              "company": str(row.get("company_name", "")) or name,
+              "profile": profile, "profile_sources": profile_sources, "summary": done["summary"],
+              "facts": [f.as_dict() for f in facts], "deep_profile": deep_profile,
+              "traction_inputs": traction_inputs}
+    if priors or carried:
+        result["carry_forward"] = {"prior_runs": len(priors), **carried}
     return result
 
 

@@ -1,59 +1,18 @@
-import React from "react";
-import ConfirmedTag from "../../components/ConfirmedTag.jsx";
-import { Spec, ExtLink } from "../../components/widgets.jsx";
+import React, { useState } from "react";
+import { iconBarchart, iconCalendar, iconCoins, iconLocation, iconUndo, iconUserGroup, iconWarning } from "@siemens/ix-icons/icons";
+import HelpTip from "../../components/HelpTip.jsx";
+import Icon from "../../components/Icon.jsx";
+import { useMyFields } from "../../components/zorro/Zorro.jsx";
+import { ExtLink } from "../../components/widgets.jsx";
 import Section from "./Section.jsx";
+import WebSourced from "./WebSourced.jsx";
 import BusinessFlow from "./BusinessFlow.jsx";
-import MarketSignals from "./MarketSignals.jsx";
-import ReferenceCustomers from "./ReferenceCustomers.jsx";
+import { CompanySignals } from "./MarketSignals.jsx";
 import TeamSection from "./TeamSection.jsx";
+import ZorroCanvas from "./ZorroCanvas.jsx";
 import { formatMoney } from "./scoring/presentation.js";
-import { RelationLine } from "./scoring/SiemensRelationship.jsx";
+import { bandConflict, fundingHeadline } from "./text.js";
 
-/* A value the DB did not have, filled in from web research. Marked so it is never mistaken
-   for application data — the source link is the evidence for it.
-   `field` names which metric this badge sources (e.g. "employees"), so that when several of
-   these sit in the same row a screen reader hears which figure each one backs, not just "web"
-   repeated (UI-01). The visible text stays "web" — this is a dense data canvas and the label
-   isn't meant to grow — but WCAG 2.5.3 requires the accessible name to still start with the
-   visible word, so speech-input users saying "click web" keep matching. */
-function WebSourced({ src, field }) {
-  if (!src) return null;
-  /* origin "llm" means no evidence backs this value at all — it came from model knowledge after
-     the database and every web pass came back empty (core/profile.py's _recall_* passes). It must
-     never wear the "web" chip: that chip is a claim that a page was read. */
-  if (src.origin === "llm") {
-    return <span className="chip unverified"
-      title={`Unverified: recalled from model knowledge, no source found${field ? ` for ${field}` : ""}`}>
-      unverified</span>;
-  }
-  const title = src.url ? `Web-sourced: ${src.url}` : "Web-sourced (no direct link captured)";
-  const label = field ? `web — ${field} source` : "web";
-  // The no-URL span is inert (no href to follow, nothing to activate), so it gets no role or
-  // tabstop — giving it an aria-label would announce a "control" that does nothing. Its visible
-  // "web" text plus the title tooltip is all the non-interactive case needs.
-  return src.url
-    ? <a className="chip" href={src.url} target="_blank" rel="noreferrer" title={title} aria-label={label}>web</a>
-    : <span className="chip" title={title}>web</span>;
-}
-
-// PROF-12. `deep_profile.employees_over_time` is either [] or >=2 cited points, sorted
-// ascending by year (core/profile.py's _clean_employee_series refuses a single-dot series, and
-// every point is guaranteed an http(s) source_url). A length-1 array is a contract violation
-// upstream, not something this component needs to guard against — but it still only renders the
-// list when there's enough to call a trend, matching the engine's own bar.
-// An empty series has three different causes and they are not interchangeable to a reviewer:
-// one is a fact about the company, one is a fact about the evidence, and one is a fact about
-// our run. Reporting all three as "no cited headcount history" told people a young company had
-// been checked and a throttled search had found nothing.
-const EMPTY_HEADCOUNT = {
-  too_young: "Too new for a headcount trend — a company needs at least two calendar years "
-    + "for two datable points.",
-  not_found: "No cited headcount history — fewer than two independently sourced data points.",
-  unavailable: "Headcount history could not be retrieved on this run. Re-evaluate to try again.",
-  // A fourth, about a run that has not finished: the series is looked up after the profile first
-  // reaches the page, and "no cited history" before then would be a finding nobody made.
-  researching: "Still researching the headcount history…",
-};
 
 /* Where the displayed headcount actually came from.
    A reviewer opens LinkedIn, reads a different number, and concludes the app is wrong. It is not:
@@ -68,41 +27,22 @@ function reportedAsOf(headline, points) {
   return String(last.count) === String(headline).trim() ? last : null;
 }
 
-function HeadcountTrend({ points, status, band, bandSource }) {
-  const pts = points || [];
+/* LinkedIn's own figure, when a result snippet carried it. Shown BESIDE the cited count rather
+   than replacing it: LinkedIn is the freshest public number and the one a reviewer will check, but
+   it is a self-reported band on a page we cannot cite per-datapoint, so it does not get to
+   overwrite a sourced count. A count inside the band agrees with it; only one outside it is a
+   conflict, and that is marked on the tile rather than explained in a paragraph further down. */
+function LinkedInBand({ headcount, band, source }) {
+  if (!band || String(band).trim() === String(headcount).trim()) return null;
+  const conflict = bandConflict(headcount, band);
   return (
-    <>
-      <h3>Headcount trend</h3>
-      {pts.length >= 2 ? (
-      <>
-        <p style={{ marginTop: 0 }}>
-          <strong>{pts[0].count}</strong> → <strong>{pts[pts.length - 1].count}</strong> employees
-          <span className="muted"> ({pts[0].year}–{pts[pts.length - 1].year})</span>
-        </p>
-        {pts.map((pt, i) => (
-          <div key={i} className="list-row" style={{ padding: "5px 0", fontSize: 12.5 }}>
-            <div className="list-main">{pt.year} · {pt.count} employees</div>
-            <ExtLink href={pt.source_url}>{`source (${pt.year})`}</ExtLink>
-          </div>
-        ))}
-      </>
-      ) : (
-      <p className="muted" style={{ margin: 0 }}>{EMPTY_HEADCOUNT[status] || EMPTY_HEADCOUNT.not_found}</p>
-      )}
-      {/* LinkedIn's own figure, when a result snippet carried it. Shown BESIDE the cited series
-        rather than replacing it: LinkedIn is the freshest public number and the one a reviewer
-        will check, but it is a self-reported band on a page we cannot cite per-datapoint, so it
-        does not get to overwrite a sourced count. Where the two disagree, that disagreement is
-        the finding. */}
-      {band && (
-      <p className="muted" style={{ fontSize: 12.5, margin: "8px 0 0" }}>
-        LinkedIn lists <strong>{band}</strong> employees.{" "}
-        {bandSource && <ExtLink href={bandSource}>LinkedIn</ExtLink>}{" "}
-        Company pages update faster than the aggregators cited above, so a higher figure here
-        usually means the citation has aged rather than that it is wrong.
-      </p>
-      )}
-    </>
+    <dd className="s">
+      {conflict && <span className="metric-conflict"><Icon icon={iconWarning} size={14} /> conflicting</span>}
+      {conflict && <HelpTip id="metric-employees-conflict" label="Why the headcounts differ"
+        text={`LinkedIn lists ${band} employees. Company pages update faster than the aggregators the count `
+          + "is cited from, so a mismatch usually means the citation has aged rather than that it is wrong."} />}
+      {conflict && " · "}LinkedIn {source ? <ExtLink href={source}>{band}</ExtLink> : band}
+    </dd>
   );
 }
 
@@ -123,84 +63,106 @@ function RevenueMetric({ division: d }) {
     note = "mentioned, no figure";
   }
   return (
-    <div className="metric"><div className="k">Revenue</div>
-      <div className="v" title={d?.value || ""}>{value}</div>
-      {d?.source_url && <div className="s">{note && `${note} · `}<ExtLink href={d.source_url}>source</ExtLink></div>}
+    <Fact icon={iconBarchart} label="Revenue" title={d?.value || ""} value={value}>
+      {d?.source_url && <dd className="s">{note && `${note} · `}<ExtLink href={d.source_url}>source</ExtLink></dd>}
+    </Fact>
+  );
+}
+
+/* One row of the fact sheet: an icon, the label, the figure, then any notes about where the figure
+   came from. A definition list rather than tiles or bullets: five label/value pairs read fastest as
+   a column a reviewer can scan down, with the label first so the eye lands on the same place in
+   every row. The icon is a landmark for that scan, never information — the label still says it. */
+function Fact({ icon, label, value, title = "", children }) {
+  const mine = useMyFields()?.byField?.[label];
+  // data-zorro-field: clicked while Zorro is open, the row offers this metric's own questions.
+  return (
+    <div className={`metric${mine ? " mine" : ""}`} data-zorro-field={label}>
+      <dt className="k"><span className="fact-icon" aria-hidden="true"><Icon icon={icon} size={18} /></span>{label}</dt>
+      {mine ? <MyFigure mine={mine} /> : <><dd className="v" title={title}>{value}</dd>{children}</>}
     </div>
   );
 }
 
-export default function OverviewTab({ res }) {
-  const p = res.profile || {}, sc = res.score || {}, dp = res.deep_profile || {};
-  const psrc = res.profile_sources || {};
+/* A figure the reviewer set for themselves through Zorro. It replaces the profile's figure in their
+   view only, and its tag ("Your figure", "Estimated"…) is what says so; what it rests on is the
+   tooltip. The figure is a button: clicking it shows the undo for that box alone, so a sheet of saved
+   figures is not a column of undo buttons. */
+function MyFigure({ mine }) {
+  const clear = useMyFields()?.clear;
+  const [open, setOpen] = useState(false);
+  return (
+    <dd className="v mine-v">
+      <button type="button" className="mine-value" aria-expanded={open} title={mine.basis || undefined}
+        onClick={() => setOpen((v) => !v)}>
+        {mine.value} <span className="answer-label">{mine.label}</span>
+      </button>
+      {open && clear && (
+        <button type="button" className="mine-undo" aria-label={`Undo your ${mine.field.toLowerCase()} figure`}
+          title="Undo" onClick={() => clear(mine.field)}><Icon icon={iconUndo} size={16} /></button>
+      )}
+    </dd>
+  );
+}
+
+/* The company's figures, each once, each with its provenance chip. Stage is in the header. */
+function FactSheet({ res }) {
+  const p = res.profile || {}, dp = res.deep_profile || {}, psrc = res.profile_sources || {};
+  const headcount = dp.employees || p.employees_count || p.employee_band || "";
+  const asOf = reportedAsOf(headcount, dp.employees_over_time);
+  const funding = fundingHeadline(p.funding);
+  return (
+    <Section id="profile-key-metrics" className="panel fact-sheet">
+      <h3>Key metrics</h3>
+      <dl>
+        <Fact icon={iconUserGroup} label="Employees"
+          value={<>{headcount || "—"} <WebSourced src={psrc.employees_count} field="employees" /></>}>
+          {asOf && <dd className="s">as reported {asOf.year} · <ExtLink href={asOf.source_url}>source</ExtLink></dd>}
+          <LinkedInBand headcount={headcount} band={dp.linkedin_size_band} source={dp.linkedin_size_source || p.linkedin_url} />
+        </Fact>
+        <Fact icon={iconCalendar} label="Founded"
+          value={<>{p.founded_year || "—"} <WebSourced src={psrc.founded_year} field="founded year" /></>} />
+        {/* The headline round; the rest of the funding text ("total reported as $270M by …") is the
+            tooltip, so the row holds one figure. */}
+        <Fact icon={iconCoins} label="Funding" title={p.funding || ""}
+          value={<>{funding.headline || "—"}{p.funding && <> <WebSourced src={psrc.funding} field="funding" /></>}
+            {funding.detail && <> <HelpTip id="metric-funding-detail" label="More about funding" text={funding.detail} /></>}</>} />
+        <RevenueMetric division={(res.traction?.divisions || []).find((d) => d.id === "revenue")} />
+        <Fact icon={iconLocation} label="Location" title={p.hq || ""}
+          value={<>{p.hq || "—"}{p.hq && <> <WebSourced src={psrc.hq} field="location" /></>}</>} />
+      </dl>
+    </Section>
+  );
+}
+
+export default function OverviewTab({ res, onOpenView }) {
   // The profile reaches the page before its recall nets finish (core/pipeline.py), and an empty
   // list then means "not found yet", not "not found". Only a streaming partial carries the flag.
   const researching = Boolean(res.streaming && res.profile_researching);
-  const headcount = dp.employees || p.employees_count || p.employee_band || "";
-  const asOf = reportedAsOf(headcount, dp.employees_over_time);
 
-  /* A single column of sections, and that is load-bearing. This was a two-column `grid2`: a table
-     of contents needs a reading order, and in two columns "Team & ecosystem" sits beside
-     "Executive summary" at the same scroll position, so there is no single current section to mark
-     and the rail's indicator flickers between the pair. The rail itself lives in ProfileLayout —
-     it navigates the whole profile now, not this view alone. */
+  /* A single column of sections, with one deliberate exception at the top. The rail lives in
+     ProfileLayout and navigates the whole profile.
+
+     The Profile view describes the company; the score, route, risk and next step are Scoring &
+     Fit's alone. It opens on the figures and the business side by side — the fact sheet beside
+     the "how it works" hub — because together they are the one-screen answer to "what is this
+     company", and the product owner asked for them as a pair. They share a top, so the rail marks
+     the later of the two while the pair is in view (the cost ScoreGrid already accepts). Everything
+     below stays one column. The old Key facts (website, LinkedIn, Crunchbase, business model, group)
+     are in the header now, by the company's name. Reference customers live in Team & ecosystem
+     now (a column beside investors), and the headcount trend was taken off the profile. */
   return (
     <>
-      <Section id="profile-key-metrics" className="metric-row">
-        {/* An em dash while scoring is still running. A literal 0 in this tile reads as a company
-            that scored nothing, which is the opposite of "not computed yet" — and on a streamed
-            evaluation it would sit there for the whole first half of the run. */}
-        <div className="metric"><div className="k">Fit Score</div>
-          <div className="v">{typeof sc.final_score === "number"
-            ? Number(sc.final_score).toFixed(0) : "—"}</div></div>
-        <div className="metric"><div className="k">Employees</div>
-          <div className="v">{headcount || "—"} <WebSourced src={psrc.employees_count} field="employees" /></div>
-          {asOf && (
-            <div className="s">as reported {asOf.year} · <ExtLink href={asOf.source_url}>source</ExtLink></div>
-          )}</div>
-        <div className="metric"><div className="k">Founded</div>
-          <div className="v">{p.founded_year || "—"} <WebSourced src={psrc.founded_year} field="founded year" /></div></div>
-        {/* Funding and location, not completeness and trend: this row answers "what is this
-            company" for a reviewer scanning it, and both of those are elsewhere — completeness
-            inside the score derivation below, the trend verdict on the Market tab. */}
-        <div className="metric"><div className="k">Funding</div>
-          <div className="v" style={{ fontSize: 13 }} title={p.funding || ""}>
-            {p.funding || "—"}{p.funding && <> <WebSourced src={psrc.funding} field="funding" /></>}</div></div>
-        <RevenueMetric division={(res.traction?.divisions || []).find((d) => d.id === "revenue")} />
-        <div className="metric"><div className="k">Location</div>
-          <div className="v" style={{ fontSize: 13 }} title={p.hq || ""}>
-            {p.hq || "—"}{p.hq && <> <WebSourced src={psrc.hq} field="location" /></>}</div></div>
-      </Section>
-
-      <Section id="profile-executive-summary">
-        <h3>Executive summary</h3>
-        <p style={{ marginTop: 0 }}>{res.summary || <span className="muted">No summary.</span>}</p>
-        <Spec k="Headquarters">{p.hq}{p.hq && <> <WebSourced src={psrc.hq} field="headquarters" /></>}</Spec>
-        <Spec k="Stage">{p["Development stage of your solution"]}</Spec>
-        <Spec k="Business model">{p["Business model"]}</Spec>
-        {/* Funding is the headline tile above; this row used to repeat it. */}
-        <Spec k="Relation with Siemens"><RelationLine res={res} /></Spec>
-        <Spec k="Website"><ExtLink href={p.website} /></Spec>
-        <Spec k="LinkedIn"><ExtLink href={p.linkedin_url} />
-          {p.linkedin_url && <> <WebSourced src={psrc.linkedin_url} field="LinkedIn URL" /></>}</Spec>
-        <Spec k="Crunchbase"><ExtLink href={p.crunchbase_url} />
-          {p.crunchbase_url && <> <WebSourced src={psrc.crunchbase_url} field="Crunchbase URL" /></>}</Spec>
-        {dp.parent_group && <Spec k="Part of group">{dp.parent_group}</Spec>}
-      </Section>
-
-      <BusinessFlow res={res} />
+      <div className="profile-glance">
+        <FactSheet res={res} />
+        <BusinessFlow res={res} />
+      </div>
 
       <TeamSection res={res} researching={researching} />
 
-      <ReferenceCustomers res={res} />
+      <CompanySignals res={res} />
 
-      <Section id="profile-headcount-trend">
-        <HeadcountTrend points={dp.employees_over_time}
-          status={researching && !dp.employees_history_status ? "researching" : dp.employees_history_status}
-          band={dp.linkedin_size_band} bandSource={dp.linkedin_size_source || p.linkedin_url} />
-      </Section>
-
-      <MarketSignals res={res} />
+      <ZorroCanvas res={res} />
     </>
   );
 }

@@ -1,19 +1,22 @@
 import React, { useEffect, useRef, useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { IxButton } from "@siemens/ix-react";
 import { iconArrowLeft, iconRefresh, iconStar, iconStarFilled } from "@siemens/ix-icons/icons";
 import { useResearch } from "../research.jsx";
 import { api, evaluateStream } from "../api.js";
 import { useApp } from "../state.jsx";
 import ErrorBox from "../components/ErrorBox.jsx";
+import Icon from "../components/Icon.jsx";
 import DegradedNotice from "../components/DegradedNotice.jsx";
 import ProfileLayout from "./profile/ProfileLayout.jsx";
+import { ZorroProvider } from "../components/zorro/Zorro.jsx";
 import OverviewTab from "./profile/OverviewTab.jsx";
+import HeaderLinks from "./profile/HeaderLinks.jsx";
 import ScoringTab from "./profile/scoring/ScoringTab.jsx";
-import { engagementText, sourcedEngagements } from "./profile/scoring/SiemensRelationship.jsx";
 import MarketTab from "./profile/MarketTab.jsx";
+import AdvancedSearch from "./profile/AdvancedSearch.jsx";
 import EvidenceTab from "./profile/EvidenceTab.jsx";
-import { DEFAULT_VIEW } from "./profile/sections.js";
+import { DEFAULT_VIEW, SCORING_ON_PROFILE, viewById } from "./profile/sections.js";
+import { dropFiller } from "./profile/text.js";
 
 /* `position` is this run's place in the shared evaluation queue (api/flight.py): set while other
    reviewers' runs hold every slot, 0 once it has started. Waiting in line and running are different
@@ -62,12 +65,13 @@ export default function Profile() {
   const [res, setRes] = useState(null);
   const [error, setError] = useState("");
   const [refreshing, setRefreshing] = useState(false);
-  const [showContext, setShowContext] = useState(false);
   const research = useResearch();
   const jobId = params.get("job");
   const job = research.jobs.find((j) => j.id === jobId);
   const evalName = params.get("name") || "";
-  const tab = params.get("tab") || DEFAULT_VIEW;
+  // Normalised: a permalink to a view the profile no longer shows (Scoring & Fit, while scoring is
+  // the advanced evaluation's) opens the first view rather than rendering a view the rail lacks.
+  const tab = viewById(params.get("tab") || DEFAULT_VIEW).id;
   const runId = id === "new" ? job?.result?.run_id || null : Number(id);
 
   const refreshData = async () => {
@@ -76,12 +80,28 @@ export default function Profile() {
     try {
       // A refresh re-evaluates for every department, legacy runs included, and carries the
       // earlier runs' sourced evidence forward (core/carry_forward.py).
-      const [j] = await research.start({ names: [res.company], refresh: true });
+      // At the depth the run on screen has: refreshing a basic profile must not cost an advanced run.
+      const [j] = await research.start({ names: [res.company], refresh: true, depth: res.depth === "basic" ? "basic" : "advanced" });
       nav(`/startup/new?name=${encodeURIComponent(res.company)}&job=${j.id}`, { replace: true });
     } catch (e) {
       setError(e.message);
     } finally {
       setRefreshing(false);
+    }
+  };
+
+  // A basic run's Scoring & Fit and Market & Risk: the advanced search that fills them, on request.
+  const [advancing, setAdvancing] = useState(false);
+  const runAdvanced = async () => {
+    if (!res || advancing) return;
+    setAdvancing(true);
+    try {
+      const [j] = await research.start({ names: [res.company], depth: "advanced" });
+      nav(`/startup/new?name=${encodeURIComponent(res.company)}&job=${j.id}&tab=${encodeURIComponent(tab)}`, { replace: true });
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setAdvancing(false);
     }
   };
 
@@ -107,7 +127,8 @@ export default function Profile() {
          non-streaming path produces, so every view below reads one shape and none of them know
          this happened. `evaluateStream` falls back to api.evaluate on any stream failure. */
       if (!jobId) {
-        research.start({ names: [evalName], refresh: params.get("refresh") === "1" })
+        research.start({ names: [evalName], refresh: params.get("refresh") === "1",
+          depth: params.get("depth") === "advanced" ? "advanced" : "basic" })
           .then(([j]) => { if (active) nav(`/startup/new?name=${encodeURIComponent(evalName)}&job=${j.id}`, { replace: true }); })
           .catch((e) => setError(e.message));
       }
@@ -154,10 +175,21 @@ export default function Profile() {
     return <SkeletonProfile name={res?.company || evalName || `run #${id}`} position={res?.queue?.position} />;
   }
 
-  const rt = res.routing || {};
-  const compactHead = tab === "Scoring & Fit";
+  /* Merged into the existing query, not replacing it. `setParams({tab})` dropped every other
+     parameter — including the `name=` that /startup/new is evaluating — so selecting a group
+     mid-run reset the page to a skeleton. */
+  const selectView = (v) => setParams((prev) => {
+    const next = new URLSearchParams(prev);
+    next.set("tab", v);
+    return next;
+  }, { replace: true });
+  // The route verdict is scoring's, so it leaves the header with the Scoring & Fit view.
+  const rt = SCORING_ON_PROFILE ? (res.routing || {}) : {};
   // A section the run has not produced YET, which is not the same as a section it produced empty.
   const pending = (section) => Boolean(res.streaming) && !res[section];
+  // A basic search fills the Profile view only; its other views offer the advanced search instead.
+  const basic = res.depth === "basic" || (res.streaming && job?.depth === "basic");
+  const scoringPending = SCORING_ON_PROFILE && pending("score");
 
   /* The sticky head says what the company is and nothing else: name and route, one line of facts,
      a short summary that opens on request, and where the data came from. The score has its own
@@ -171,8 +203,11 @@ export default function Profile() {
   const deptFact = res.departments ? (res.departments.recommended ? `Best fit: ${res.department?.label}`
     : res.departments.basis === "no_collaborate_match" ? "No Collaborate match" : "All departments")
     : res.department?.label || "No department (legacy run)";
-  const facts = [deptFact, stage, p.hq].filter(Boolean);
-  const longSummary = String(res.summary || "").length > 180;
+  // Location is not repeated here: the Profile's Location tile carries it with its provenance
+  // (web-sourced or unverified), which a line of plain facts cannot.
+  // The department line is the fit assessment's (which department it suits), so it goes with scoring.
+  const facts = [SCORING_ON_PROFILE && deptFact, stage].filter(Boolean);
+  const summary = dropFiller(res.summary);
 
   return (
     <div>
@@ -189,37 +224,35 @@ export default function Profile() {
               {/* Only the competing case earns a place in the headline: a startup that does what a
                   Siemens product already does is a different conversation entirely. */}
               {rt.portfolio_stance?.competes && <span className="pill sfs" title={rt.portfolio_stance.note}>Competes</span>}
-              {pending("score") && <span className="muted ph-pending" role="status" aria-live="polite"><span className="spinner" aria-hidden="true" /> assessing…</span>}
+              {scoringPending && <span className="muted ph-pending" role="status" aria-live="polite"><span className="spinner" aria-hidden="true" /> assessing…</span>}
             </div>
             <p className="ph-facts">
               {facts.map((f, i) => <span key={i}>{f}</span>)}
               {age && <span className={ageDays > 7 ? "ph-stale" : ""} title={res.run_created_at}>{res.cached ? "Cached · " : ""}Evaluated {age}</span>}
             </p>
-            {res.summary && (!compactHead || showContext) && (
-              <p className={`ph-desc${showContext ? " open" : ""}`}>{res.summary}</p>
-            )}
+            {/* Always in full: the product owner wants everything in the head visible, no "More". */}
+            {summary && <p className="ph-desc open">{summary}</p>}
+            <HeaderLinks res={res} />
             <div className="ph-badges">
-              {(longSummary || compactHead) && res.summary && (
-                <button type="button" className="link-btn ph-more" aria-expanded={showContext}
-                  onClick={() => setShowContext((v) => !v)}>{showContext ? "Less" : compactHead ? "Show summary" : "More"}</button>
-              )}
-              {/* A run assembled from the web rather than a curated record is a caveat on every
-                  figure below it. */}
+              {/* The product owner took "Web-sourced · verify figures" and "Works with Siemens" out of
+                  the head: every figure below carries its own provenance chip, and the Siemens
+                  relationship is a Key facts row. */}
               {res.source === "tracxn" && <span className="badge">Tracxn</span>}
-              {res.source === "web" && <span className="badge">Web-sourced · verify figures</span>}
               {rt.sfs_relevant && <span className="badge">SFS relevant</span>}
-              {/* Run-level: the relationship is the company's, whichever department is in view. */}
-              {sourcedEngagements(res).length > 0 && (
-                <span className="badge" title={sourcedEngagements(res).map(engagementText).join("; ")}>Works with Siemens</span>
-              )}
             </div>
           </div>
+          {/* One quiet group rather than three outlined boxes: Refresh says what it does on hover
+              and spins while it runs; Watch is a toggle whose filled star is its state. */}
           <div className="ph-actions">
-            <IxButton variant="secondary" icon={iconRefresh} onClick={refreshData} disabled={refreshing}
-              title="Re-run the full pipeline with fresh data (the old run is kept for history)">{refreshing ? "Refreshing…" : "Refresh data"}</IxButton>
-            <IxButton variant={watching ? "primary" : "secondary"} icon={watching ? iconStarFilled : iconStar}
-              onClick={() => toggleWatch(res.company)}>{watching ? "Watching" : "Watch"}</IxButton>
-            <IxButton variant="subtle-primary" icon={iconArrowLeft} onClick={() => nav("/explore")}>Companies</IxButton>
+            <div className="ph-action-group" role="group" aria-label="Profile actions">
+              <button type="button" className={`ph-action${refreshing ? " busy" : ""}`} onClick={refreshData} disabled={refreshing}
+                title="Re-run the full evaluation with fresh data (the old run is kept for history)">
+                <Icon icon={iconRefresh} size={16} />{refreshing ? "Refreshing…" : "Refresh data"}</button>
+              <button type="button" className={`ph-action watch${watching ? " on" : ""}`} aria-pressed={watching}
+                onClick={() => toggleWatch(res.company)} title={watching ? "Stop watching this startup" : "Watch this startup for changes"}>
+                <Icon icon={watching ? iconStarFilled : iconStar} size={16} />{watching ? "Watching" : "Watch"}</button>
+            </div>
+            <button type="button" className="ph-back" onClick={() => nav("/explore")}><Icon icon={iconArrowLeft} size={16} />Companies</button>
           </div>
         </div>
       </div>
@@ -229,19 +262,15 @@ export default function Profile() {
           seven steps as done on every finished run, so it reported nothing a reader could act on
           while costing sticky height on every profile; the Ask tab left with it because the ✦
           Assistant button above opens the same conversation in the dock, from any view. */}
-      {/* Merged into the existing query, not replacing it. `setParams({tab})` dropped every other
-          parameter — including the `name=` that /startup/new is evaluating — so selecting a group
-          mid-run reset the page to a skeleton. Unreachable before, because /startup/new used to
-          redirect to /startup/:id before anything was clickable. */}
-      <ProfileLayout view={tab} onSelectView={(v) => setParams((prev) => {
-        const next = new URLSearchParams(prev);
-        next.set("tab", v);
-        return next;
-      }, { replace: true })}>
+      {/* Zorro, the profile's helper: any view can hand him a figure or a sentence to look into. */}
+      <ZorroProvider runId={runId} company={res.company}>
+      <ProfileLayout view={tab} onSelectView={selectView}>
         {/* A view whose branch of the pipeline is still running says so. Rendering its empty
             state instead would report an absence of findings for work that has not happened —
             the same mistake `employees_history_status` exists to prevent, one level up. */}
-        {tab === "Scoring & Fit"
+        {basic && (tab === "Scoring & Fit" || tab === "Market & Risk")
+          ? <AdvancedSearch view={tab} company={res.company} busy={advancing || Boolean(res.streaming)} onRun={runAdvanced} />
+          : tab === "Scoring & Fit"
           ? (pending("score") ? <StillRunning what="Scoring and routing" />
             : <ScoringTab res={res} runId={runId} onRefresh={refreshData} onAssessment={(a) => setRes((old) => !old || (old.run_id && old.run_id !== runId) ? old : ({...old,
                 ...(a.routing?.status === "assessed" ? {routing:a.routing} : {}),
@@ -253,8 +282,9 @@ export default function Profile() {
             : tab === "Evidence"
               ? (pending("facts") ? <StillRunning what="Evidence collection" />
                 : <EvidenceTab res={res} />)
-              : <OverviewTab res={res} />}
+              : <OverviewTab res={res} onOpenView={selectView} />}
       </ProfileLayout>
+      </ZorroProvider>
     </div>
   );
 }

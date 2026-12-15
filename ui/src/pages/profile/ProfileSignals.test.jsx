@@ -1,40 +1,33 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 /**
- * Reference customers show only accounts the research ties to the startup — never the
- * application form's free text split on commas — and Recent signals show dated, sourced momentum
- * in four categories, each saying which way it points in words as well as colour.
+ * Reference customers are only accounts the research ties to the startup — never the application
+ * form's free text split on commas — and Recent signals show dated, sourced momentum in four
+ * categories, each saying which way it points in words as well as colour.
  */
 vi.mock("../../api.js", () => ({ api: { runLookup: vi.fn() } }));
 
 import { api } from "../../api.js";
-import ReferenceCustomers from "./ReferenceCustomers.jsx";
-import MarketSignals from "./MarketSignals.jsx";
+import { namedCustomers } from "./ecosystem.js";
+import MarketSignals, { CompanySignals } from "./MarketSignals.jsx";
 
 beforeEach(() => vi.clearAllMocks());
 
-describe("ReferenceCustomers", () => {
-  it("shows the customers the rubric counted, with their sources, and never the form's free text", () => {
+describe("namedCustomers", () => {
+  it("takes the customers the rubric counted, with their sources, and never the form's free text", () => {
     const res = { company: "Radical Dot",
       profile: { customers: "Industries addressed:\nChemical producers\nFor scale-up" },
-      deep_profile: { reference_customers: [], customer_segment: "chemical producers", customer_segment_source: "https://seg.test" },
+      deep_profile: { reference_customers: [] },
       traction: { divisions: [{ id: "customers", items: [
         { name: "Covestro", counted: true, size: "large_enterprise", source_url: "https://cov.test/case" },
         { name: "Acme Capital", counted: false, reason: "listed as an investor" }] }] } };
-    render(<ReferenceCustomers res={res} />);
-    const list = screen.getByRole("list", { name: "Named customers" });
-    expect(within(list).getAllByRole("listitem")).toHaveLength(1);
-    expect(list).toHaveTextContent("Covestro");
-    expect(list).toHaveTextContent("Big-name customer");
-    expect(within(list).getByRole("link", { name: "cov.test" })).toHaveAttribute("href", "https://cov.test/case");
-    expect(screen.queryByText(/Acme Capital|For scale-up|Industries addressed/)).toBeNull();
-    expect(screen.getByText(/chemical producers/)).toBeInTheDocument();
+    expect(namedCustomers(res)).toEqual([{ name: "Covestro", url: "https://cov.test/case", origin: "research" }]);
   });
 
-  it("says no named customer was found rather than filling the space", () => {
-    render(<ReferenceCustomers res={{ company: "X", profile: { customers: "In parallel, For scale-up" }, deep_profile: {} }} />);
-    expect(screen.getByText("No named customer was found in the research.")).toBeInTheDocument();
+  it("falls back to the research's named accounts, and finds none in free text", () => {
+    expect(namedCustomers({ deep_profile: { reference_customers: ["Schaeffler", " "] } }).map((c) => c.name)).toEqual(["Schaeffler"]);
+    expect(namedCustomers({ profile: { customers: "In parallel, For scale-up" }, deep_profile: {} })).toEqual([]);
   });
 });
 
@@ -82,5 +75,42 @@ describe("MarketSignals", () => {
   it("waits for a saved run before looking anything up", () => {
     render(<MarketSignals res={{ streaming: true }} />);
     expect(api.runLookup).not.toHaveBeenCalled();
+  });
+});
+
+describe("CompanySignals", () => {
+  const signal = (who, what, date) => ({ category: "adoption", direction: "new", who, what, date, figure: "",
+    sources: [{ title: "press", url: "https://press.test/a" }] });
+
+  it("keeps only the signals that name the startup, at most two, with no link off to the market", async () => {
+    api.runLookup.mockResolvedValue({ provider: "web", market: "humanoid robots", signals: [
+      signal("Siemens / Humanoid", "Siemens tested Humanoid's HMND 01 at its Erlangen factory", "April 2026"),
+      signal("Boston Dynamics", "Opened a training centre for Atlas humanoids", "September 2026"),
+      signal("Humanoid", "Raised a $152M Series A", "March 2026"),
+      signal("Humanoid", "Hired a COO", "January 2026")] });
+    render(<CompanySignals res={{ run_id: 801, company: "Humanoid" }} />);
+    const section = await screen.findByRole("region", { name: "Company signals" });
+    expect(within(section).getAllByRole("listitem")).toHaveLength(2);
+    expect(section).toHaveTextContent("Erlangen");
+    expect(section).not.toHaveTextContent("Boston Dynamics");
+    expect(within(section).queryByRole("button", { name: /All market signals/ })).toBeNull();
+  });
+
+  it("counts only news about the company itself, not a market signal that uses its name as a word", async () => {
+    api.runLookup.mockResolvedValue({ signals: [
+      signal("Türkiye's Ministry of Industry", "Opened a grant call for humanoid robots for industrial applications", "2026"),
+      signal("Tracxn", "Reported humanoid-robotics equity funding of $3 billion in 2025", "2026"),
+      signal("Siemens / Humanoid", "Siemens tested Humanoid's HMND 01 at its Erlangen factory", "April 2026")] });
+    render(<CompanySignals res={{ run_id: 803, company: "Humanoid" }} />);
+    const section = await screen.findByRole("region", { name: "Company signals" });
+    expect(within(section).getAllByRole("listitem")).toHaveLength(1);
+    expect(section).toHaveTextContent("Erlangen");
+  });
+
+  it("renders nothing when no signal names the startup", async () => {
+    api.runLookup.mockResolvedValue({ signals: [signal("Boston Dynamics", "Opened a training centre", "2026")] });
+    render(<CompanySignals res={{ run_id: 802, company: "Humanoid" }} />);
+    await waitFor(() => expect(api.runLookup).toHaveBeenCalled());
+    expect(screen.queryByRole("region", { name: "Company signals" })).toBeNull();
   });
 });

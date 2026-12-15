@@ -3,6 +3,7 @@ import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AppProvider } from "../state.jsx";
 import { findShadowRole } from "../test/shadow.js";
+import { SCORING_IN_RAIL, SCORING_ON_PROFILE } from "./profile/sections.js";
 
 /**
  * PROF-01 / PROF-04 — profile header and navigation.
@@ -37,6 +38,7 @@ vi.mock("../api.js", () => ({
     assessRun: vi.fn(async () => ({score:{status:"unavailable"},department_fit:{status:"unavailable",message:"Assessment unavailable"}})),
     run: vi.fn(async () => RUN),
     job: vi.fn(),
+    startJobs: vi.fn(async (body) => ({ jobs: body.names.map((n, i) => ({ id: `job-${i}`, kind: "evaluate", query: n, status: "queued", depth: body.depth })) })),
     evaluate: vi.fn(async () => RUN),
     audit: vi.fn(async () => ({ overrides: [] })),
     ask: vi.fn(async () => ({ answer: "", evidence: [] })),
@@ -44,10 +46,10 @@ vi.mock("../api.js", () => ({
   evaluateStream: vi.fn(async () => RUN),
 }));
 
-async function renderProfile() {
+async function renderProfile(path = "/startup/1") {
   const { default: Profile } = await import("./Profile.jsx");
   return render(
-    <MemoryRouter initialEntries={["/startup/1"]}>
+    <MemoryRouter initialEntries={[path]}>
       <AppProvider>
         <Routes>
           <Route path="/startup/:id" element={<Profile />} />
@@ -152,19 +154,17 @@ describe("Profile", () => {
       .not.toBeInTheDocument();
   });
 
-  it("says in the header when the company already works with Siemens, and only with a source", async () => {
+  it("keeps the Siemens relationship and the web-sourced caveat out of the header", async () => {
+    // The product owner took both badges out of the head: every figure carries its own provenance
+    // chip, and the Siemens relationship is a Key facts row.
     const { api } = await import("../api.js");
     const pilot = { unit: "Siemens Mobility", type: "pilot", year: "2024", source_url: "https://news.example/a" };
     api.run.mockResolvedValueOnce({ ...RUN, deep_profile: { ...RUN.deep_profile, siemens_engagements: [pilot] } });
-    const { unmount } = await renderProfile();
-    expect(await screen.findByText("Works with Siemens")).toHaveAttribute("title", "Siemens Mobility: pilot (2024)");
-    unmount();
-    api.run.mockResolvedValueOnce({ ...RUN, deep_profile: { ...RUN.deep_profile,
-      siemens_engagements: [{ ...pilot, source_url: "" }] } });
     await renderProfile();
-    // The run's own header badge, so the absence below is asserted on a loaded header.
-    expect(await screen.findByText("Web-sourced · verify figures")).toBeInTheDocument();
-    expect(screen.queryByText("Works with Siemens")).not.toBeInTheDocument();
+    await railLoaded();
+    const head = document.querySelector(".profile-head");
+    expect(head).not.toHaveTextContent("Works with Siemens");
+    expect(head).not.toHaveTextContent(/Web-sourced/);
   });
 
   it("shows no provenance badge on the Employees metric when no source was recorded (UI-06)", async () => {
@@ -182,38 +182,6 @@ describe("Profile", () => {
     expect(funding).toBeGreaterThan(0);
   });
 
-  it("shows the headcount trend panel's one-line empty state when no series was cited (PROF-12, X-03)", async () => {
-    // RUN.deep_profile carries no employees_over_time key at all — the common case, since the
-    // engine returns [] (never a single-point series) whenever it can't corroborate a number.
-    // A section's empty state is a sentence, not "—" (that idiom is reserved for single fields).
-    await renderProfile();
-    expect(await screen.findByText(/no cited headcount history/i)).toBeInTheDocument();
-  });
-
-  it("renders each cited headcount point with its own source link, never batching provenance away (PROF-12, X-01)", async () => {
-    const { api } = await import("../api.js");
-    api.run.mockResolvedValueOnce({
-      ...RUN,
-      deep_profile: {
-        ...RUN.deep_profile,
-        employees_over_time: [
-          { year: 2022, count: 3, source_url: "https://crunchbase.example/acme" },
-          { year: 2024, count: 60, source_url: "https://linkedin.example/acme" },
-        ],
-      },
-    });
-    await renderProfile();
-    // The growth headline splits "3" and "60" across separate <strong> nodes for emphasis, so
-    // the default single-node text matcher can't see the combined string — match on the
-    // paragraph's full textContent instead.
-    expect(await screen.findByText(
-      (_, node) => node?.tagName === "P" && /3\s*→\s*60\s*employees/.test(node.textContent || ""),
-    )).toBeInTheDocument();
-    const link2022 = await screen.findByRole("link", { name: /source \(2022\)/i });
-    expect(link2022).toHaveAttribute("href", "https://crunchbase.example/acme");
-    const link2024 = await screen.findByRole("link", { name: /source \(2024\)/i });
-    expect(link2024).toHaveAttribute("href", "https://linkedin.example/acme");
-  });
 });
 
 /**
@@ -241,7 +209,9 @@ async function openScoringTab() {
   fireEvent.click(await screen.findByRole("button", { name: /^scoring & fit$/i }));
 }
 
-describe("Evidence-based scoring views", () => {
+// Scoring & Fit is the advanced evaluation's and off the profile for now (SCORING_ON_PROFILE); these
+// run again the moment it is switched back on.
+describe.skipIf(!SCORING_IN_RAIL)("Evidence-based scoring views", () => {
   it("returns to the Scoring & Fit page, not a popup, after visiting another view", async () => {
     // The reported bug: exploring a route wrote ?pillar= into the address bar, and coming back to
     // Scoring & Fit from Market & Risk read it as a shared link and reopened Siemens Fit.
@@ -272,6 +242,50 @@ describe("Evidence-based scoring views", () => {
     fireEvent.click(choices[2]);
     expect(choices[2]).toHaveAttribute("aria-pressed", "true");
     expect(choices[0]).toHaveAttribute("aria-pressed", "false");
+  });
+});
+
+/* Scoring is the advanced evaluation's. While it is off the profile, nothing on the page may read
+   as a verdict — not a view, not a pill in the header, not a department recommendation — even
+   though the stored run still carries the assessment. */
+describe.skipIf(SCORING_ON_PROFILE)("Profile without scoring", () => {
+  const SCORED_HEADER_RUN = { ...RUN,
+    routing: { pillar: "Connect", secondary: ["Empower"], sfs_relevant: true, portfolio_stance: { competes: true, note: "Overlaps a Siemens product" } },
+    departments: { recommended: true }, department: { label: "Digital Industries" } };
+
+  it("offers Scoring & Fit in the rail, between Profile and Market & Risk", async () => {
+    await renderProfile();
+    const rail = await railLoaded();
+    const groups = within(rail).getAllByRole("button").filter((b) => b.hasAttribute("aria-expanded")).map((b) => b.textContent.trim());
+    expect(groups.slice(0, 3)).toEqual(["Profile", "Scoring & Fit", "Market & Risk"]);
+  });
+
+  it("opens Scoring & Fit from its permalink", async () => {
+    await renderProfile("/startup/1?tab=Scoring+%26+Fit");
+    expect(await screen.findByRole("region", { name: "Scoring & Fit" })).toBeInTheDocument();
+  });
+
+  it("shows the old key facts in the header, by the name, and not the Siemens relationship", async () => {
+    const { api } = await import("../api.js");
+    api.run.mockResolvedValueOnce({ ...RUN, profile: { ...RUN.profile, website: "https://phena.ai", "Business model": "B2B SaaS",
+      linkedin_url: "https://www.linkedin.com/company/phena" },
+      profile_sources: { linkedin_url: { origin: "llm" } } });
+    await renderProfile(); await railLoaded();
+    const head = document.querySelector(".profile-head");
+    expect(within(head).getByRole("link", { name: /phena\.ai/ })).toHaveAttribute("href", "https://phena.ai");
+    expect(within(head).getByRole("link", { name: /LinkedIn/ })).toHaveAttribute("href", "https://www.linkedin.com/company/phena");
+    expect(within(head).getByText("unverified")).toBeInTheDocument();          // a recalled URL keeps its label
+    expect(head).toHaveTextContent("B2B SaaS");
+    expect(head).not.toHaveTextContent(/Relation with Siemens/);
+  });
+
+  it("keeps the route verdict, SFS flag and department recommendation out of the header", async () => {
+    const { api } = await import("../api.js");
+    api.run.mockResolvedValueOnce(SCORED_HEADER_RUN);
+    await renderProfile(); await railLoaded();
+    const head = document.querySelector(".profile-head");
+    expect(head.querySelector(".pill")).toBeNull();
+    expect(head).not.toHaveTextContent(/Connect|Empower|Competes|SFS relevant|Best fit/);
   });
 });
 
@@ -308,8 +322,10 @@ describe("Profile — headline facts", () => {
     const head = document.querySelector(".profile-head");
     expect(head).not.toHaveTextContent(/Score|Confidence/);
     expect(head).not.toHaveTextContent(/gpt|gemini|openai/i);
-    // One line of facts: where it is, not its funding (that is a metric tile below).
-    expect(document.querySelector(".ph-facts")).toHaveTextContent("Istanbul");
+    // One line of facts, and none the tiles below already carry: not the funding, and not the
+    // location, which the Location tile shows with its provenance.
+    expect(document.querySelector(".ph-facts")).not.toHaveTextContent("Istanbul");
+    expect(metric("Location")).toHaveTextContent("Istanbul");
     expect(document.querySelector(".ph-facts")).not.toHaveTextContent("2.4M");
   });
 
@@ -318,45 +334,6 @@ describe("Profile — headline facts", () => {
     await railLoaded();
     expect(metric("Funding")).toHaveTextContent("—");
     expect(metric("Location")).toHaveTextContent("—");
-  });
-});
-
-/**
- * An empty headcount series has three causes and they are not interchangeable: one is about
- * the company, one about the evidence, one about our own run. Reporting all three as "no cited
- * headcount history" told reviewers a company had been checked when it had not.
- */
-describe("Profile — headcount trend empty states", () => {
-  const withStatus = async (status) => {
-    const { api } = await import("../api.js");
-    api.run.mockResolvedValueOnce({
-      ...RUN,
-      deep_profile: { ...RUN.deep_profile, employees_over_time: [],
-                      employees_history_status: status },
-    });
-    await renderProfile();
-    await railLoaded();
-  };
-
-  it("says a young company is too new rather than unsourced", async () => {
-    await withStatus("too_young");
-    expect(screen.getByText(/too new for a headcount trend/i)).toBeInTheDocument();
-  });
-
-  it("distinguishes a failed run from an absence of evidence", async () => {
-    await withStatus("unavailable");
-    expect(screen.getByText(/could not be retrieved on this run/i)).toBeInTheDocument();
-    expect(screen.queryByText(/fewer than two independently sourced/i)).not.toBeInTheDocument();
-  });
-
-  it("still reports genuine absence as absence", async () => {
-    await withStatus("not_found");
-    expect(screen.getByText(/fewer than two independently sourced/i)).toBeInTheDocument();
-  });
-
-  it("falls back to the absence wording for a run stored before the status existed", async () => {
-    await withStatus(undefined);
-    expect(screen.getByText(/fewer than two independently sourced/i)).toBeInTheDocument();
   });
 });
 
@@ -429,7 +406,12 @@ describe("Profile — progressive render", () => {
     expect(document.querySelector(".ph-title").textContent).toContain("Phena");
   });
 
-  it("shows no pillar and no score until routing has actually run", async () => {
+  it.skipIf(SCORING_ON_PROFILE)("does not say it is assessing a score the profile will not show", async () => {
+    await renderStreaming([IDENTITY, PROFILE]);
+    expect(document.querySelector(".ph-titleline")).not.toHaveTextContent(/assessing/i);
+  });
+
+  it.skipIf(!SCORING_ON_PROFILE)("shows no pillar and no score until routing has actually run", async () => {
     await renderStreaming([IDENTITY, PROFILE]);
     // An empty pill reads as a verdict of nothing; a score of 0 reads as a bad company.
     expect(document.querySelector(".ph-titleline .pill")).toBeNull();
@@ -446,7 +428,7 @@ describe("Profile — progressive render", () => {
     expect(screen.queryByText(/No market analysis/i)).not.toBeInTheDocument();
   });
 
-  it("fills a view in once its branch reports", async () => {
+  it.skipIf(!SCORING_ON_PROFILE)("fills a view in once its branch reports", async () => {
     await renderStreaming([IDENTITY, PROFILE,
       ["score", { final_score: 40, dimensions: {}, route_scorecards: [] }],
       ["routing", { pillar: "Empower", secondary: [] }]]);
@@ -454,3 +436,29 @@ describe("Profile — progressive render", () => {
     expect(document.querySelector(".ph-titleline .pill").textContent).toBe("Empower");
   });
 });
+
+describe("basic and advanced search", () => {
+  const BASIC = { found: true, depth: "basic", company: "Phena", source: "web",
+    summary: "Industrial computer vision for manufacturing quality control, sold to automotive suppliers and their plants across Europe, with a camera kit and a cloud dashboard that flags defects before parts leave the line.",
+    profile: { company_name: "Phena" }, profile_sources: {}, facts: [], deep_profile: { founders: [], programs: [] } };
+
+  it("offers the advanced search where a basic run has no score or market", async () => {
+    const { api } = await import("../api.js");
+    api.run.mockResolvedValueOnce(BASIC);
+    await renderProfile("/startup/1?tab=Scoring%20%26%20Fit");
+    expect(await screen.findByRole("heading", { name: "Scoring & Fit needs an advanced search" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Run advanced search" }));
+    await waitFor(() => expect(api.startJobs).toHaveBeenCalled());
+    expect(api.startJobs.mock.calls.at(-1)[0]).toEqual(expect.objectContaining({ names: ["Phena"], depth: "advanced" }));
+  });
+
+  it("asks for the advanced search in Market & Risk too, and shows the whole summary with no More", async () => {
+    const { api } = await import("../api.js");
+    api.run.mockResolvedValueOnce(BASIC);
+    await renderProfile("/startup/1?tab=Market%20%26%20Risk");
+    expect(await screen.findByRole("heading", { name: "Market & Risk needs an advanced search" })).toBeInTheDocument();
+    expect(screen.getByText(/flags defects before parts leave the line\./)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^(More|Less|Show summary)$/ })).toBeNull();
+  });
+});
+

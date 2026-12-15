@@ -90,64 +90,18 @@ const widthIs = (wide) => {
   });
 };
 
-describe("assistant dock", () => {
+describe("rail", () => {
   beforeEach(() => { vi.clearAllMocks(); localStorage.clear(); });
 
-  it("starts collapsed when the reviewer has not chosen otherwise", async () => {
+  it("offers neither Ask AI nor Solve a Problem any more", async () => {
+    // Solve a Problem was removed, and the Ask AI assistant with it: Zorro, on the profile, is the
+    // assistant now.
     widthIs(true);
     signedIn();
     renderApp();
     await findShadowRole(document.body, "navigation", { name: /primary/i });
+    expect(getAllShadowRole(document.body, "menuitem", { name: /ask ai|solve a problem/i })).toHaveLength(0);
     expect(screen.queryByRole("complementary", { name: /ai assistant/i })).not.toBeInTheDocument();
-  });
-
-  it("reopens on a wide screen when the reviewer left it open", async () => {
-    localStorage.setItem("se.dockOpen.v1", "open");
-    widthIs(true);
-    signedIn();
-    renderApp();
-    expect(await screen.findByRole("complementary", { name: /ai assistant/i })).toBeInTheDocument();
-  });
-
-  it("stays closed on a narrow screen, where it would cover the page", async () => {
-    localStorage.setItem("se.dockOpen.v1", "open");
-    widthIs(false);
-    signedIn();
-    renderApp();
-    await findShadowRole(document.body, "navigation", { name: /primary/i });
-    expect(screen.queryByRole("complementary", { name: /ai assistant/i })).not.toBeInTheDocument();
-  });
-
-  it("no longer duplicates the control in the command bar", async () => {
-    widthIs(true);
-    signedIn();
-    renderApp();
-    await findShadowRole(document.body, "navigation", { name: /primary/i });
-    // Exactly one control for the assistant, and it is the rail's. MIG-08: the rail is now an
-    // IxMenu, whose items render with role="menuitem" (verified against the compiled source —
-    // ix-menu-item sets an internal "menuitem" role whenever it is a direct child of ix-menu),
-    // not "button" as the old hand-rolled <button class="rail-item"> did. That role-bearing
-    // markup lives in ix-menu-item's shadow root, hence the shadow-piercing helper.
-    const controls = getAllShadowRole(document.body, "menuitem", { name: /ask ai|ai assistant/i });
-    expect(controls).toHaveLength(1);
-    expect(controls[0]).toHaveAccessibleName(/ask ai/i);
-  });
-
-  it("can be reopened from the rail after it is closed", async () => {
-    localStorage.setItem("se.dockOpen.v1", "open");
-    widthIs(true);
-    signedIn();
-    renderApp();
-    const toggle = await findShadowRole(document.body, "menuitem", { name: /ask ai/i });
-    expect(toggle).toHaveAttribute("aria-expanded", "true");
-
-    // MIG-11: the close control is now IxPane's own title-bar button (ariaLabelCollapseCloseButton
-    // ="Close assistant"), not a hand-rolled one — it lives inside ix-pane's shadow root (and, one
-    // level deeper, ix-icon-button's), so it needs the same shadow-piercing helper as the rail.
-    await userEvent.click(getShadowRole(document.body, "button", { name: /close assistant/i }));
-    expect(screen.queryByRole("complementary", { name: /ai assistant/i })).not.toBeInTheDocument();
-
-    await userEvent.click(toggle);
-    expect(screen.getByRole("complementary", { name: /ai assistant/i })).toBeInTheDocument();
   });
 });
+

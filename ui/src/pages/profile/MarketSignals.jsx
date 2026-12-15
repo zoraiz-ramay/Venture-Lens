@@ -3,7 +3,8 @@ import { IxModal, IxModalContent, IxModalHeader } from "@siemens/ix-react";
 import { iconAddCircle, iconBarchart, iconBuilding1, iconCoins, iconLegal, iconTrendDownward, iconTrendUpward } from "@siemens/ix-icons/icons";
 import Icon from "../../components/Icon.jsx";
 import Section from "./Section.jsx";
-import { Lookup, Sources } from "./scoring/TractionLookup.jsx";
+import { Lookup, Sources, useLookup } from "./scoring/TractionLookup.jsx";
+import { namesCompany } from "./text.js";
 
 /* Recent signals: momentum in the startup's market, in the four places momentum shows —
    investors, competitors, corporates and governments — looked up when the profile opens
@@ -78,10 +79,33 @@ function SignalHistory({ category, signals, onClose }) {
   );
 }
 
+/* Profile's share of the signals: only those that name the startup itself ("Siemens tested
+   Humanoid's HMND 01 at Erlangen"), newest first, at most two. The rest are about the market and
+   live under Market & Risk. Reads the same lookup the full list does (useLookup caches per run and
+   kind), so opening Market & Risk afterwards does not search again. Renders nothing until there is
+   something to show, so the rail has no entry for a company no signal names. */
+const ABOUT_COMPANY = 2;
+
+export function CompanySignals({ res }) {
+  const [state] = useLookup(res.run_id ?? null, "signals");
+  // News about the company itself, so the name must appear as a name: case-sensitively. "Humanoid"
+  // is also an ordinary word, and every market signal about "humanoid robots" was passing as its news.
+  const mine = (state.data?.signals || [])
+    .filter((s) => namesCompany(`${s.who || ""} ${s.what || ""}`, res.company, { caseSensitive: true }))
+    .slice(0, ABOUT_COMPANY);
+  if (!mine.length) return null;
+  return (
+    <Section id="profile-company-signals">
+      <h3>Company signals</h3>
+      <ol className="sig-list">{mine.map((s, i) => <Signal key={i} s={s} />)}</ol>
+    </Section>
+  );
+}
+
 export default function MarketSignals({ res }) {
   const [open, setOpen] = useState(null);
   return (
-    <Section id="profile-recent-signals">
+    <Section id="market-recent-signals">
       <h3>Recent signals</h3>
       <p className="muted sig-lede">The most decision-relevant momentum in this startup's market over the last 24 months — only
         what is specific to the market, so a quiet area stays empty rather than filled.</p>

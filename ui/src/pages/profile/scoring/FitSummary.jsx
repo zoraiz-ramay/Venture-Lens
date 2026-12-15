@@ -13,7 +13,7 @@ const KEY = { traction: "var(--chart-traction)", siemens_fit: "var(--chart-fit)"
 const BAND_TEXT = { strong: "Strong match", review: "Worth a review", no_match: "No match" };
 
 /* "7/9 · Strong match" for an assessed pillar; its state for one that is not. */
-function strengthOf(pillar, row) {
+export function strengthOf(pillar, row) {
   return pillar?.status === "assessed" ? `${pillar.total}/9 · ${BAND_TEXT[pillar.band] || pillar.band}` : row?.role || "";
 }
 

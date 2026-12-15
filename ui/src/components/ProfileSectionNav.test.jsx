@@ -83,7 +83,7 @@ describe("ProfileSectionNav — groups", () => {
     // way out of it with it.
     renderNav({ sections: [], activeId: "" });
     expect(screen.getByRole("navigation", { name: "Profile navigation" })).toBeInTheDocument();
-    expect(groupButton("Scoring & Fit")).toBeInTheDocument();
+    expect(groupButton("Market & Risk")).toBeInTheDocument();
   });
 });
 
@@ -116,9 +116,9 @@ describe("ProfileSectionNav — sections", () => {
       .toHaveAttribute("aria-current", "location");
 
     rerender(<ProfileSectionNav views={PROFILE_VIEWS} activeView="Overview" sections={SECTIONS}
-                                activeId="profile-recent-signals" />);
+                                activeId="profile-company-signals" />);
     expect(screen.getByRole("link", { name: "Key metrics" })).not.toHaveAttribute("aria-current");
-    expect(screen.getByRole("link", { name: "Recent signals" }))
+    expect(screen.getByRole("link", { name: "Company signals" }))
       .toHaveAttribute("aria-current", "location");
   });
 
@@ -130,18 +130,18 @@ describe("ProfileSectionNav — sections", () => {
 
   it("keeps the decorative timeline out of the accessible name", () => {
     renderNav();
-    const link = screen.getByRole("link", { name: "Recent signals" });
+    const link = screen.getByRole("link", { name: "Company signals" });
     // The dot is a styled span; if it ever stops being aria-hidden a screen reader starts
     // announcing a circle before every label.
     expect(within(link).queryByText("●")).toBeNull();
-    expect(link).toHaveAccessibleName("Recent signals");
+    expect(link).toHaveAccessibleName("Company signals");
   });
 
   it("tells the page which section was clicked, so the spy can stop fighting the scroll", () => {
     const onNavigate = vi.fn();
     renderNav({ onNavigate });
-    screen.getByRole("link", { name: "Headcount trend" }).click();
-    expect(onNavigate).toHaveBeenCalledWith("profile-headcount-trend");
+    screen.getByRole("link", { name: "Team & ecosystem" }).click();
+    expect(onNavigate).toHaveBeenCalledWith("profile-team-ecosystem");
   });
 
   it("renders nothing at all when there are no views to offer", () => {

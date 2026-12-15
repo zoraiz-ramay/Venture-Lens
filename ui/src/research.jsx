@@ -34,11 +34,12 @@ export function ResearchProvider({ userId, children }) {
     return () => { stopped = true; clearTimeout(timer); };
   }, []);
   // No department: every evaluation is assessed for all of them (api/main._all_departments).
-  const start = ({ names, problem, refresh = false }) => {
-    const signature = JSON.stringify([names, problem, refresh]);
+  // depth: "basic" researches the profile only; "advanced" adds Scoring & Fit and Market & Risk.
+  const start = ({ names, refresh = false, depth = "basic" }) => {
+    const signature = JSON.stringify([names, refresh, depth]);
     if (pendingStarts.current.has(signature)) return pendingStarts.current.get(signature);
-    const promise = api.startJobs({ kind: problem ? "solve" : "evaluate", names: names || [],
-      problem: problem || "", refresh, request_id: crypto.randomUUID() }).then((result) => {
+    const promise = api.startJobs({ kind: "evaluate", names: names || [],
+      refresh, depth, request_id: crypto.randomUUID() }).then((result) => {
         setJobs((old) => [...result.jobs, ...old].slice(0, 100));
         return result.jobs;
       }).finally(() => pendingStarts.current.delete(signature));

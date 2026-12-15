@@ -42,6 +42,9 @@
   --accent: var(--si-sys-color-background-accent);
   --accent-soft: rgba(0, 110, 147, 0.1);
   --accent-hover: var(--si-sys-color-background-accent-hover);
+  /* The Siemens for Startups mark's two ends (ui/public/logo.png): the home hero, and Zorro's eyes. */
+  --brand-teal: #0ad8d8;
+  --brand-mint: #1ef7b4;
   --success: var(--si-sys-color-text-success);
   --success-soft: rgba(44, 133, 0, 0.1);
   --warning: var(--si-sys-color-text-caution);
@@ -114,6 +117,31 @@
   --hex-h: calc(var(--hex-size) * 1.1547);
   /* The current step's hue, set per step by .biz-<step> in styles.css. */
   --stage: var(--flow-offer);
+  /* The business wheel's geometry (.biz-spin, BusinessWheel.jsx); these are the defaults, resized
+     per container width. --biz-spin is the rim's turn and --biz-at a heading's place on it, both set
+     inline per render. */
+  --biz-wheel: 320px;
+  --biz-r: 120px;
+  --biz-spin: 0deg;
+  --biz-at: 0deg;
+  --biz-spin-ease: transform .6s cubic-bezier(.2, .8, .2, 1);
+  /* Zorro's visor: dark in both themes, so his eyes read as lit from inside on any canvas. */
+  --zorro-visor: #12142a;
+  /* Where his eyes look: set on the floating Zorro as the pointer moves (Zorro.jsx useLook). */
+  --zorro-look-x: 0px;
+  --zorro-look-y: 0px;
+  /* A treemap tile's shade, set inline per tile from its size (InvestorMap.jsx). */
+  --imap-fill: 50%;
+  /* Zorro canvas series, in the design system's own categorical order (iX data palette), never cycled:
+     a chart holds six series at most (core/chat.zorro_canvas). */
+  --canvas-s1: var(--si-sys-color-data-categorical-1, #00b8b8);
+  --canvas-s2: var(--si-sys-color-data-categorical-3, #8a5cff);
+  --canvas-s3: var(--si-sys-color-data-categorical-5, #e6a000);
+  --canvas-s4: var(--si-sys-color-data-categorical-7, #7c40ff);
+  --canvas-s5: var(--si-sys-color-data-categorical-9, #d94f8a);
+  --canvas-s6: var(--si-sys-color-data-categorical-11, #4a8de3);
+  /* A canvas mark's colour, set per series by its .zc-s<n> class (ZorroCanvas.jsx). */
+  --zc: var(--canvas-s1);
   --chart-grid: var(--si-sys-color-background-3, rgba(0, 0, 0, .1));
   --chart-axes: var(--si-sys-color-border-3, rgba(0, 0, 0, .3));
   --chart-track: var(--si-sys-color-background-3, rgba(0, 0, 0, .1));

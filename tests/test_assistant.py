@@ -275,3 +275,298 @@ def test_asking_stores_the_turn_under_the_company_so_a_refreshed_run_resumes_it(
 
     assert client.delete("/api/my/chat?run_id=7102", headers=csrf).json() == {"cleared": True}
     assert client.get("/api/my/chat?run_id=7101").json()["messages"] == []
+
+
+# ------------------------------------------------------------------ Zorro, the profile's helper
+
+FACTS = [{"id": "R1", "text": "Humanoid builds robots for factories.", "url": "https://thehumanoid.ai"}]
+
+
+def test_zorro_searches_for_himself_instead_of_reading_the_runs_facts_back():
+    """Asked how a sentence works in practice, the run-facts step quoted the sentence's own source."""
+    llm = model(WEB)
+    out = chat.chat_assistant("How does this work in practice?", llm=llm, run_facts=FACTS,
+                              context_company="Humanoid", persona="zorro")
+    assert out["provider"] == "web"
+    llm.complete.assert_not_called()                                    # no run-facts call at all
+    prompt = llm.web_answer.call_args.args[0]
+    assert "Humanoid builds robots for factories." in prompt            # the run still travels as context
+
+
+def test_zorro_answers_briefly_labels_estimates_and_never_invents_a_figure():
+    llm = model(WEB)
+    chat.chat_assistant("What is Humanoid's revenue?", llm=llm, persona="zorro")
+    system = llm.web_answer.call_args.kwargs["system"]
+    assert "at most three short sentences" in system
+    assert all(f"'{w}:'" in system for w in chat.ZORRO_LABELS)
+    assert "Never give a figure no source states" in system
+    assert "at most three" in system and "Cite only the sources you actually used" in system
+    assert "no reference list" in system
+
+
+def test_the_assistant_keeps_its_own_order_and_voice():
+    llm = model(WEB, text="Humanoid builds robots [R1].")
+    out = chat.chat_assistant("What does it build?", llm=llm, run_facts=FACTS, context_company="Humanoid")
+    assert out["provider"] == "run"                                     # the run-facts step still answers
+    assert "Zorro" not in llm.complete.call_args.kwargs["system"]
+
+
+def test_a_zorro_question_reaches_the_assistant_as_zorro_and_stays_out_of_the_thread(monkeypatch):
+    from api import main
+    seen = {}
+    monkeypatch.setattr(main, "tracxn_client_for", lambda user, llm=None: None)
+    monkeypatch.setattr(main.core, "chat_assistant", lambda q, **kw: seen.update(kw) or {
+        "answer": "ok", "evidence": [], "source": "Web search (AI)", "provider": "web", "note": ""})
+    stored = []
+    monkeypatch.setattr(main.store, "append_chat", lambda *a, **k: stored.append(a))
+    client = TestClient(main.app)
+    client.get("/api/auth/login", follow_redirects=False)
+    headers = {"X-CSRF-Token": client.cookies.get("sea_csrf")}
+    assert client.post("/api/ask", headers=headers, json={"question": "Revenue?", "persona": "zorro"}).status_code == 200
+    assert seen["persona"] == "zorro" and stored == []
+    assert client.post("/api/ask", headers=headers, json={"question": "Revenue?"}).status_code == 200
+    assert seen["persona"] == "assistant" and len(stored) == 1
+    assert client.post("/api/ask", headers=headers, json={"question": "Revenue?", "persona": "boss"}).status_code == 422
+
+
+
+# ------------------------------------------------------------------ a reviewer's own figures, set through Zorro
+
+@pytest.fixture()
+def temp_db(monkeypatch, tmp_path):
+    """A database of the test's own: a reviewer's figures are written to it."""
+    from api import store
+    monkeypatch.setattr(store, "DB_PATH", str(tmp_path / "runs.db"))
+    monkeypatch.setattr(store, "_restore_from_s3", lambda: None)
+    monkeypatch.setattr(store, "_upload_to_s3", lambda: None)
+    return store
+
+
+def test_zorro_is_told_he_may_set_a_figure_for_the_reviewer_alone():
+    system = chat._ZORRO_SYSTEM
+    assert "SET_FIELD" in system and "only their own view" in system and "never a score" in system
+    assert all(f in system for f in chat.MY_FIELDS)
+
+
+@pytest.mark.parametrize("line, expected", [
+    ('SET_FIELD {"field": "revenue", "value": "$80M", "label": "Estimated", "basis": "Seedtable range", "source": "https://s.test"}',
+     {"field": "Revenue", "value": "$80M", "label": "Estimated", "basis": "Seedtable range", "source_url": "https://s.test"}),
+    ('SET_FIELD {"field": "Revenue", "value": "$80M", "label": "Gospel", "source": "seedtable"}',      # unknown label, not a URL
+     {"field": "Revenue", "value": "$80M", "label": "Your figure", "basis": "", "source_url": ""}),
+    ('SET_FIELD {"field": "Valuation", "value": "$1B"}', None),                                         # not a profile figure
+    ('SET_FIELD {"field": "Revenue", "value": ""}', None),
+    ('SET_FIELD {"field": "Revenue", "value": "' + "9" * 81 + '"}', None),
+    ("SET_FIELD {not json}", None),
+])
+def test_a_set_field_line_is_validated_and_never_shown(line, expected):
+    text, action = chat.zorro_action(f"Set revenue to $80M for you.\n{line}")
+    assert text == "Set revenue to $80M for you." and action == expected
+
+
+def test_asking_zorro_to_set_a_figure_saves_it_for_that_reviewer_only(monkeypatch, temp_db):
+    from api import main, store
+    run_id = store.save_run({"company": "Myfields GmbH", "found": True, "profile": {}})
+    monkeypatch.setattr(main, "run_brief", lambda res: ("", None))
+    monkeypatch.setattr(main, "tracxn_client_for", lambda user, llm=None: None)
+    answer = 'Set Revenue to $80M for you, labelled Estimated.\nSET_FIELD {"field": "Revenue", "value": "$80M", "label": "Estimated", "basis": "Seedtable", "source": ""}'
+    monkeypatch.setattr(main.core, "chat_assistant", lambda q, **kw: {"answer": answer, "evidence": [], "source": "Web search (AI)",
+                                                                       "provider": "web", "note": ""})
+    client = TestClient(main.app)
+    client.get("/api/auth/login", follow_redirects=False)
+    headers = {"X-CSRF-Token": client.cookies.get("sea_csrf")}
+    out = client.post("/api/ask", headers=headers, json={"question": "label revenue as 80 million", "run_id": run_id, "persona": "zorro"}).json()
+    assert out["answer"] == "Set Revenue to $80M for you, labelled Estimated."
+    assert out["saved"]["value"] == "$80M" and out["fields"][0]["label"] == "Estimated"
+    assert client.get(f"/api/runs/{run_id}/my-fields").json()["fields"][0]["field"] == "Revenue"
+    assert store.list_my_fields("someone-else", "Myfields GmbH") == []                  # never another reviewer's
+    assert store.get_run(run_id).get("profile") == {}                                     # the run itself is untouched
+    assert client.delete(f"/api/runs/{run_id}/my-fields/Revenue", headers=headers).json() == {"fields": []}
+
+
+def test_the_assistant_never_applies_a_set_field_line(monkeypatch, temp_db):
+    from api import main, store
+    run_id = store.save_run({"company": "Nofields GmbH", "found": True, "profile": {}})
+    monkeypatch.setattr(main, "run_brief", lambda res: ("", None))
+    monkeypatch.setattr(main, "tracxn_client_for", lambda user, llm=None: None)
+    monkeypatch.setattr(main.core, "chat_assistant", lambda q, **kw: {"answer": 'x\nSET_FIELD {"field": "Revenue", "value": "$1"}',
+                                                                       "evidence": [], "source": "s", "provider": "web", "note": ""})
+    client = TestClient(main.app)
+    client.get("/api/auth/login", follow_redirects=False)
+    client.post("/api/ask", headers={"X-CSRF-Token": client.cookies.get("sea_csrf")}, json={"question": "set revenue", "run_id": run_id})
+    assert store.list_my_fields("e2e", "Nofields GmbH") == [] and client.get(f"/api/runs/{run_id}/my-fields").json()["fields"] == []
+
+
+# ------------------------------------------------------------------ Zorro's scope and canvas
+
+@pytest.mark.parametrize("question, out", [
+    ("Can you write a python script to scrape their site?", True),
+    ("Fix this code for me: ```print(1)```", True),
+    ("Generate a SQL query for their customers", True),
+    ("How does Humanoid's code generation for robot tasks work in practice?", False),
+    ("Compare Humanoid's funding with Figure's as a bar chart", False),
+])
+def test_an_obvious_request_for_code_is_out_of_scope(question, out):
+    assert chat.zorro_out_of_scope(question) is out
+
+
+def test_zorro_refuses_code_without_spending_a_model_call():
+    llm = model(WEB)
+    reply = chat.chat_assistant("write a python function that ranks startups", llm=llm, persona="zorro")
+    assert reply["answer"] == chat.ZORRO_REFUSAL and reply["refused"] is True
+    llm.web_answer.assert_not_called()
+    llm.complete.assert_not_called()
+
+
+def test_zorro_is_told_his_scope_and_how_to_use_the_canvas():
+    system = chat._ZORRO_SYSTEM
+    assert chat.ZORRO_OFF_TOPIC in system and "writing or fixing code" in system
+    assert "CANVAS {" in system and "Every figure in it must come from a source" in system
+
+
+@pytest.mark.parametrize("line, kept", [
+    ('CANVAS {"type": "bar", "title": "Funding", "labels": ["A", "B"], "series": [{"name": "Raised", "values": [1, 2]}]}', True),
+    ('CANVAS {"type": "table", "title": "Peers", "columns": ["Company", "Raised"], "rows": [["Figure", "$1.7B"]]}', True),
+    ('CANVAS {"type": "pie", "title": "x", "labels": ["A"], "series": [{"values": [1]}]}', False),                  # not a kind it draws
+    ('CANVAS {"type": "bar", "title": "x", "labels": ["A", "B"], "series": [{"values": [1]}]}', False),            # one value short
+    ('CANVAS {"type": "bar", "title": "x", "labels": ["A"], "series": [{"values": ["lots"]}]}', False),            # not a number
+    ('CANVAS {"type": "table", "title": "x", "columns": ["a", "b"], "rows": [["only one"]]}', False),              # ragged row
+    ('CANVAS {"type": "bar", "labels": ["A"], "series": [{"values": [1]}]}', False),                              # no title
+])
+def test_a_canvas_is_validated_and_its_line_never_shown(line, kept):
+    text, item = chat.zorro_canvas(f"Funding compared [1].\n{line}")
+    assert text == "Funding compared [1]." and (item is not None) is kept
+
+
+def _zorro_client(monkeypatch, answer, evidence):
+    from api import main, store
+    run_id = store.save_run({"company": "Canvas GmbH", "found": True, "profile": {}})
+    monkeypatch.setattr(main, "run_brief", lambda res: ("", None))
+    monkeypatch.setattr(main, "tracxn_client_for", lambda user, llm=None: None)
+    monkeypatch.setattr(main.core, "chat_assistant", lambda q, **kw: {"answer": answer, "evidence": evidence,
+                                                                       "source": "Web search (AI)", "provider": "web", "note": ""})
+    client = TestClient(main.app)
+    client.get("/api/auth/login", follow_redirects=False)
+    return client, {"X-CSRF-Token": client.cookies.get("sea_csrf")}, run_id
+
+
+CHART = 'Figure has raised the most [1].\nCANVAS {"type": "bar", "title": "Funding raised", "labels": ["Humanoid", "Figure"], "series": [{"name": "Raised", "values": [152, 1675]}], "unit": "$M"}'
+
+
+def test_a_sourced_chart_goes_on_the_reviewers_canvas_and_can_be_removed(monkeypatch, temp_db):
+    client, headers, run_id = _zorro_client(monkeypatch, CHART, [{"title": "news", "url": "https://news.test/a"}])
+    out = client.post("/api/ask", headers=headers, json={"question": "chart their funding", "run_id": run_id, "persona": "zorro"}).json()
+    assert out["answer"] == "Figure has raised the most [1]."
+    item = out["canvas_item"]
+    assert item["type"] == "bar" and item["sources"][0]["url"] == "https://news.test/a"
+    assert [i["id"] for i in client.get(f"/api/runs/{run_id}/canvas").json()["items"]] == [item["id"]]
+    assert client.delete(f"/api/runs/{run_id}/canvas/{item['id']}", headers=headers).json() == {"items": []}
+
+
+def test_a_chart_without_sources_never_reaches_the_canvas(monkeypatch, temp_db):
+    client, headers, run_id = _zorro_client(monkeypatch, CHART, [])
+    out = client.post("/api/ask", headers=headers, json={"question": "chart it", "run_id": run_id, "persona": "zorro"}).json()
+    assert "canvas_item" not in out and client.get(f"/api/runs/{run_id}/canvas").json()["items"] == []
+    assert out["canvas_note"].startswith("Not drawn on your canvas")
+
+
+def test_an_off_topic_reply_becomes_the_fixed_refusal(monkeypatch, temp_db):
+    client, headers, run_id = _zorro_client(monkeypatch, "OFF_TOPIC", [{"url": "https://x.test"}])
+    out = client.post("/api/ask", headers=headers, json={"question": "write me a poem", "run_id": run_id, "persona": "zorro"}).json()
+    assert out["answer"] == chat.ZORRO_REFUSAL and out["refused"] is True and out["evidence"] == []
+
+
+def test_numbers_zorro_typed_himself_give_way_to_the_pages_the_search_read():
+    """Asked for a chart, he typed "[1][2][3]" with no citation behind them: the reply had no sources
+    and the chart was never drawn. The pages the search read become the sources; the bare numbers go,
+    except inside the CANVAS line, whose JSON they may sit in."""
+    canvas = 'CANVAS {"type": "bar", "title": "Rounds", "labels": ["A"], "series": [{"name": "Size", "values": [152]}], "note": "A [1]"}'
+    web = {"text": f"Humanoid raised $152M. [1][2]\n{canvas}", "sources": [], "queries": [],
+           "pages": [{"title": "Reuters", "url": "https://reuters.test/a"}, {"title": "", "url": "https://h.test"}]}
+    out = chat.chat_assistant("Chart their funding", llm=model(web), persona="zorro")
+    assert [e["url"] for e in out["evidence"]] == ["https://reuters.test/a", "https://h.test"]
+    assert out["answer"].splitlines()[0] == "Humanoid raised $152M."
+    _, item = chat.zorro_canvas(out["answer"])
+    assert item and item["series"][0]["values"] == [152.0] and item["note"] == "A [1]"
+
+
+def test_the_assistant_keeps_its_own_citations_untouched():
+    web = {"text": "Raised a seed round [1].", "sources": [], "queries": [], "pages": [{"title": "x", "url": "https://x.test"}]}
+    out = chat.chat_assistant("Funding?", llm=model(web))
+    assert out["evidence"] == [] and out["answer"] == "Raised a seed round [1]."
+
+
+# ------------------------------------------------------------------ editing a chart in place
+
+def test_a_chart_is_restyled_without_a_model_and_only_in_ways_that_fit_it():
+    bar = {"type": "bar", "title": "Funding", "labels": ["Humanoid", "Figure"], "series": [{"name": "Raised", "values": [270, 2500]}]}
+    assert chat.canvas_restyle(bar, {"color_by": "category"})["style"] == {"color_by": "category"}
+    assert chat.canvas_restyle(bar, {"type": "line", "sort": "desc", "highlight": "Humanoid"})["type"] == "line"
+    assert chat.canvas_restyle(bar, {"highlight": "Tesla"}) is None                                  # not on the chart
+    two = {**bar, "series": bar["series"] * 2}
+    assert chat.canvas_restyle(two, {"color_by": "category"}) is None                               # one colour per bar needs one series
+    table = {"type": "table", "title": "Peers", "columns": ["Company"], "rows": [["Figure"]]}
+    assert chat.canvas_restyle(table, {"type": "bar"}) is None                                      # rows have no chart form
+
+
+def test_restyling_keeps_the_same_chart(monkeypatch, temp_db):
+    client, headers, run_id = _zorro_client(monkeypatch, CHART, [{"title": "news", "url": "https://news.test/a"}])
+    item = client.post("/api/ask", headers=headers, json={"question": "chart", "run_id": run_id, "persona": "zorro"}).json()["canvas_item"]
+    out = client.patch(f"/api/runs/{run_id}/canvas/{item['id']}", headers=headers, json={"color_by": "category"}).json()["item"]
+    assert out["id"] == item["id"] and out["style"]["color_by"] == "category" and out["series"] == item["series"]
+    assert [i["id"] for i in client.get(f"/api/runs/{run_id}/canvas").json()["items"]] == [item["id"]]
+    bad = client.patch(f"/api/runs/{run_id}/canvas/{item['id']}", headers=headers, json={"highlight": "Tesla"})
+    assert bad.status_code == 422
+
+
+def test_zorros_revision_of_a_chart_replaces_it_instead_of_adding_one(monkeypatch, temp_db):
+    client, headers, run_id = _zorro_client(monkeypatch, CHART, [{"title": "news", "url": "https://news.test/a"}])
+    first = client.post("/api/ask", headers=headers, json={"question": "chart", "run_id": run_id, "persona": "zorro"}).json()["canvas_item"]
+    again = client.post("/api/ask", headers=headers, json={"question": "add Agility", "run_id": run_id, "persona": "zorro",
+                                                             "canvas_target": first["id"]}).json()["canvas_item"]
+    assert again["id"] == first["id"]
+    assert len(client.get(f"/api/runs/{run_id}/canvas").json()["items"]) == 1
+    assert "CURRENT CHART" in chat._ZORRO_SYSTEM
+
+
+# ------------------------------------------------------------------ drafting an email
+
+def test_zorro_drafts_an_email_with_the_sources_it_cites_and_sends_nothing(monkeypatch, temp_db):
+    line = 'EMAIL ' + json.dumps({"subject": "Humanoid funding", "body": "Hi,\n\nHumanoid raised $152M in July 2026 [1]."})
+    client, headers, run_id = _zorro_client(monkeypatch, f"It summarises the round.\n{line}",
+                                            [{"title": "Reuters", "url": "https://reuters.test/a"}])
+    out = client.post("/api/ask", headers=headers, json={"question": "draft an email about their funding",
+                                                         "run_id": run_id, "persona": "zorro"}).json()
+    assert out["answer"] == "It summarises the round."
+    assert out["email"]["subject"] == "Humanoid funding"
+    assert out["email"]["body"].endswith("Sources:\n[1] Reuters — https://reuters.test/a")
+    assert not chat.zorro_out_of_scope("write an email to my manager about Humanoid's funding")
+
+
+def test_a_broken_email_line_is_dropped_not_shown():
+    text, email = chat.zorro_email('Here it is.\nEMAIL {"subject": "", "body": "Hi"}')
+    assert (text, email) == ("Here it is.", None)
+    assert chat.email_with_sources({"subject": "s", "body": "b"}, []) == {"subject": "s", "body": "b"}
+
+
+# ------------------------------------------------------------------ the reviewer's own Team & ecosystem
+
+def test_zorro_changes_team_and_ecosystem_for_the_reviewer_alone(monkeypatch, temp_db):
+    line = 'TEAM ' + json.dumps({"list": "programmes and awards", "op": "add", "name": "Y Combinator W26",
+                                 "note": "Accelerator; Canvas joined its winter 2026 batch.", "source": "https://yc.test/c"})
+    client, headers, run_id = _zorro_client(monkeypatch, f"Added Y Combinator W26 to your programmes.\n{line}", [])
+    out = client.post("/api/ask", headers=headers, json={"question": "add YC W26 to programmes", "run_id": run_id,
+                                                         "persona": "zorro"}).json()
+    assert out["answer"] == "Added Y Combinator W26 to your programmes."
+    assert out["team_saved"]["list"] == "programmes" and out["team_saved"]["op"] == "add"
+    assert out["team_saved"]["source_url"] == "https://yc.test/c"
+    assert [t["name"] for t in client.get(f"/api/runs/{run_id}/my-team").json()["team"]] == ["Y Combinator W26"]
+    left = client.delete(f"/api/runs/{run_id}/my-team/programmes/y combinator w26", headers=headers).json()
+    assert left == {"team": []}
+    assert "TEAM {" in chat._ZORRO_SYSTEM and "their own view only" in chat._ZORRO_SYSTEM
+
+
+def test_a_team_change_that_does_not_fit_is_dropped():
+    assert chat.zorro_team('Ok.\nTEAM {"list": "founders", "op": "add", "name": "X"}') == ("Ok.", None)
+    assert chat.zorro_team('Ok.\nTEAM {"list": "investors", "op": "note", "name": "Bosch", "note": ""}')[1] is None
+    _, edit = chat.zorro_team('Ok.\nTEAM {"list": "investors", "op": "remove", "name": "Bosch", "source": "not a url"}')
+    assert edit == {"list": "investors", "op": "remove", "name": "Bosch", "note": "", "source_url": ""}

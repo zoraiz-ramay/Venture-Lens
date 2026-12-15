@@ -56,6 +56,10 @@ MIN_OFFLINE_OVERLAP = 2          # offline mode needs >=2 meaningful shared term
 # The Siemens gateway's chat model (production). Local runs without OPENAI_API_KEY use
 # core/llm.GEMINI_MODEL instead, served directly by Google.
 LLM_MODEL = os.getenv("LLM_MODEL", "gpt-6-luna")
+# The profile's research agents (the Team & ecosystem investor survey, the customer agent) may run on
+# a different gateway model from the rest of the app. Empty means LLM_MODEL. Only the gateway reads
+# it: a local Gemini run keeps its own model.
+AGENT_MODEL = os.getenv("AGENT_MODEL", "")
 LLM_TIMEOUT = float(os.getenv("LLM_TIMEOUT", "30"))
 
 # --- Program prestige -------------------------------------------------------------------

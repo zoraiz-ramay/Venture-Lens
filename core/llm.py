@@ -520,7 +520,7 @@ class LLMClient:
         return ""
 
     def web_answer(self, prompt: str, system: str = "", max_tokens: int = 1200,
-                   thinking_budget: Optional[int] = None) -> Optional[dict]:
+                   thinking_budget: Optional[int] = None, timeout: Optional[float] = None) -> Optional[dict]:
         """One completion that searches the internet itself, with the sources it actually used.
 
         Gemini grounds with Google Search; the OpenAI-compatible gateway uses the Responses API's
@@ -530,6 +530,8 @@ class LLMClient:
         gateway cannot search — the caller says so rather than passing memory off as search.
         Never cached: an internet answer is only worth having fresh. ``thinking_budget`` caps a
         thinking model's reasoning tokens (Gemini's ``thinkingBudget``); None leaves the default.
+        ``timeout`` overrides WEB_SEARCH_TIMEOUT for a search measured to need longer (one that must
+        list a dozen rounds with their investors timed out at the default).
         """
         if not self.available:
             return None
@@ -537,7 +539,7 @@ class LLMClient:
         started = time.time()
         out = None
         try:
-            out = self._web_answer(prompt, system, max_tokens, thinking_budget)
+            out = self._web_answer(prompt, system, max_tokens, thinking_budget, timeout)
         finally:
             _record_call(kind="web_search", model=self.model, provider=self.provider, started=started,
                          ok=out is not None, reason="" if out is not None else "no_answer",
@@ -650,12 +652,13 @@ class LLMClient:
             _web._store("embed", key, vectors)
         return vectors
 
-    def _web_answer(self, prompt: str, system: str, max_tokens: int, thinking_budget: Optional[int] = None) -> Optional[dict]:
+    def _web_answer(self, prompt: str, system: str, max_tokens: int, thinking_budget: Optional[int] = None,
+                    timeout: Optional[float] = None) -> Optional[dict]:
         try:
             if self.provider == "gemini":
-                return _gemini_grounded(self, prompt, system, max_tokens, thinking_budget)
+                return _gemini_grounded(self, prompt, system, max_tokens, thinking_budget, timeout)
             if self.provider == "openai":
-                return _openai_web_search(self, prompt, system, max_tokens, thinking_budget)
+                return _openai_web_search(self, prompt, system, max_tokens, thinking_budget, timeout)
         except Exception as e:                              # noqa: BLE001 — any failure means "no search"
             self.last_error = str(e)
             log.warning("web-search completion failed: %s", e)
@@ -734,7 +737,7 @@ def _drop_repeat(text: str) -> str:
 
 
 def _gemini_grounded(client: "LLMClient", prompt: str, system: str, max_tokens: int,
-                     thinking_budget: Optional[int] = None) -> Optional[dict]:
+                     thinking_budget: Optional[int] = None, timeout: Optional[float] = None) -> Optional[dict]:
     import requests
     base = os.getenv("GEMINI_NATIVE_URL", "https://generativelanguage.googleapis.com/v1beta").rstrip("/")
     body = {"contents": [{"role": "user", "parts": [{"text": prompt}]}],
@@ -748,7 +751,7 @@ def _gemini_grounded(client: "LLMClient", prompt: str, system: str, max_tokens: 
             {"thinkingLevel": "minimal"} if int(thinking_budget) == 0 and _thinking_floor(client.model)
             else {"thinkingBudget": int(thinking_budget)})
     resp = requests.post(f"{base}/models/{client.model}:generateContent", headers={"x-goog-api-key": client.key},
-                         json=body, timeout=WEB_SEARCH_TIMEOUT)
+                         json=body, timeout=timeout or WEB_SEARCH_TIMEOUT)
     resp.raise_for_status()
     body = resp.json()
     meta = body.get("usageMetadata") or {}
@@ -776,7 +779,7 @@ _GPT_NO_NONE = re.compile(r"^gpt-5(-mini|-nano)?$", re.I)
 
 
 def _openai_web_search(client: "LLMClient", prompt: str, system: str, max_tokens: int,
-                       thinking_budget: Optional[int] = None) -> Optional[dict]:
+                       thinking_budget: Optional[int] = None, timeout: Optional[float] = None) -> Optional[dict]:
     ceiling = max(max_tokens, LLM_MIN_BUDGET)
     headroom = LLM_THINKING_HEADROOM if _reasons(client.provider, client.model) else 0
     # Every page the search returned, not only the ones the answer cites: web._grounded_search
@@ -788,14 +791,14 @@ def _openai_web_search(client: "LLMClient", prompt: str, system: str, max_tokens
         extra["reasoning"] = {"effort": "low" if _GPT_NO_NONE.match(client.model) else "none"}
     resp = client._client.responses.create(
         model=client.model, tools=[{"type": "web_search"}], instructions=system or None,
-        input=prompt, timeout=WEB_SEARCH_TIMEOUT,
+        input=prompt, timeout=timeout or WEB_SEARCH_TIMEOUT,
         max_output_tokens=ceiling + headroom, **extra)
     # Search results and the answer share the ceiling; one that ran out answers only in part.
     if getattr(resp, "status", "") == "incomplete" and ceiling < LLM_MAX_BUDGET:
         log.warning("web-search answer incomplete at %d tokens; retrying", ceiling)
         resp = client._client.responses.create(
             model=client.model, tools=[{"type": "web_search"}], instructions=system or None,
-            input=prompt, timeout=WEB_SEARCH_TIMEOUT * 2,
+            input=prompt, timeout=(timeout or WEB_SEARCH_TIMEOUT) * 2,
             max_output_tokens=LLM_MAX_BUDGET + headroom, **extra)
     usage = getattr(resp, "usage", None)
     _tls.web_usage = {"input_tokens": getattr(usage, "input_tokens", 0),

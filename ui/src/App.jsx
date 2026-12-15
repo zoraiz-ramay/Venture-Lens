@@ -4,22 +4,19 @@ import {
   IxApplication, IxApplicationHeader, IxContent, IxMenu, IxMenuItem,
 } from "@siemens/ix-react";
 import {
-  iconAi, iconBookmark, iconBulb, iconDatabase, iconExplore, iconHome,
+  iconBookmark, iconDatabase, iconHome,
   iconSearch, iconStar, iconUserManagement,
 } from "@siemens/ix-icons/icons";
 import { api } from "./api.js";
 import { AppProvider, AuthProvider, useApp, useAuth } from "./state.jsx";
-import AssistantDock from "./components/AssistantDock.jsx";
 import Icon from "./components/Icon.jsx";
 import { Loading } from "./components/widgets.jsx";
 import SignIn from "./pages/SignIn.jsx";
-import SolvePage from "./pages/solve/SolvePage.jsx";
 import SearchHome from "./pages/SearchHome.jsx";
 import Explore from "./pages/Explore.jsx";
 import Profile from "./pages/Profile.jsx";
 import Saved from "./pages/Saved.jsx";
 import Alerts from "./pages/Alerts.jsx";
-import AskAI from "./pages/AskAI.jsx";
 import Settings from "./pages/Settings.jsx";
 import Admin from "./pages/Admin.jsx";
 
@@ -58,7 +55,6 @@ function CommandBar() {
     const v = (name || q).trim();
     setOpen(false); setQ("");
     if (!v) return;
-    if (v.startsWith("/solve")) return nav("/workspace?compose=1");
     if (v.startsWith("/explore")) return nav("/explore");
     nav(`/startup/new?name=${encodeURIComponent(v)}`);
   };
@@ -90,7 +86,7 @@ function CommandBar() {
 
 /* ------------------------------------------------ search landing (route "/")
  * "/" is a search page, not a dashboard: one centred field whose only job is to name a startup and
- * evaluate it. The scouting workspace it replaced now lives at /workspace ("Solve a Problem").
+ * evaluate it.
  * The command-bar row is hidden here (Shell) so the hero is the only search field on the page —
  * two identical inputs stacked would be a coin-flip for both a reviewer and a test locator. The
  * hero therefore has to carry the Ctrl/Cmd+K binding itself, or the shortcut would do nothing on
@@ -111,24 +107,18 @@ function MobileHeader() {
 /* ------------------------------------------------ icon rail + secondary nav */
 // iX icons rather than Unicode box-drawing glyphs: ▦ (Explore) and ▤ (Views) were the same
 // shape at 17px, and 🔔 rendered as a colour emoji in otherwise monochrome chrome.
-// Home is now the search landing; "Solve a Problem" names the problem-solving workspace that used to be Home
-// (/workspace), and the companies grid keeps its /explore route under the name "Databases" — the
-// route is unchanged deliberately, so every saved-view link and visual baseline pointing at
-// /explore still resolves to the grid it always did.
+// Home is the search landing, and the companies grid keeps its /explore route under the name
+// "Database" — the route is unchanged deliberately, so every saved-view link and visual baseline
+// pointing at /explore still resolves to the grid it always did. Solve a Problem was removed, and
+// the Ask AI assistant with it: Zorro, on the profile, is the assistant now.
 const RAIL = [
   { to: "/", label: "Explore a startup", icon: iconHome, end: true },
-  { to: "/workspace", label: "Solve a Problem", icon: iconBulb },
   { to: "/explore", label: "Database", icon: iconDatabase },
   { to: "/saved", label: "Saved views", icon: iconBookmark },
   // Tracking is the watchlist — the same ★ affordance the Explore/Home rows use to add a
   // company — so iconStar names the destination directly and is distinct from the header's
   // alarm-bell (notifications) that shared the old iconEye's ambiguous "watching" meaning.
   { to: "/alerts", label: "Tracking", icon: iconStar },
-  // Not a link: this is the one control for the assistant now that the command bar's
-  // duplicate has gone. The dock opens itself on a wide screen, so without a way back the
-  // close button in its header would be one-way for the rest of the session.
-  { action: "dock", label: "Ask AI", icon: iconAi },
-
 ];
 // Admin manages reviewers and access, so iconUserManagement names it; iconDashboard read as a
 // second, generic "overview" glyph next to Home.
@@ -156,7 +146,7 @@ function routeClick(nav, to) {
 
 function Rail() {
   const { user } = useAuth();
-  const { dockOpen, setDockOpen, watchlist } = useApp();
+  const { watchlist } = useApp();
   const nav = useNavigate();
   const loc = useLocation();
   const account = user?.name || user?.email || "Account";
@@ -174,20 +164,10 @@ function Rail() {
           appears when the menu is expanded (styles.css keys off ix-menu.expanded). */}
       <a slot="ix-menu-avatar" className="menu-brand" href="/" onClick={routeClick(nav, "/")}
         aria-label="Venture Lens — Home">
-        <span className="brand-mark" aria-hidden="true"><Icon icon={iconExplore} size={22} /></span>
+        <img className="brand-logo" src="/logo.png" alt="" aria-hidden="true" />
         <span className="brand-text">Venture Lens</span>
       </a>
       {items.map((n) => (
-        n.action === "dock" ? (
-          // slot="bottom" per IxMenuItem's own prop note: `bottom` is documented as "no longer
-          // working, use slot='bottom' instead" — this is the one control for the assistant now
-          // that the command bar's duplicate has gone, so it stays reachable rather than a
-          // one-way close. Not a route, so no href: there is nothing to link to, only a panel
-          // to toggle.
-          <IxMenuItem key={n.label} slot="bottom" icon={n.icon} label={n.label}
-            aria-label={n.label} active={dockOpen} aria-expanded={String(dockOpen)}
-            onClick={() => setDockOpen(!dockOpen)} />
-        ) : (
           // home: Home is the one item TopBar's comment says is "relocated, not lost" from the
           // old clickable brand — the home slot (menu.js) renders unconditionally, ahead of the
           // isHiddenFromViewport() check that hides everything else behind the mobile toggle, so
@@ -195,7 +175,6 @@ function Rail() {
           <IxMenuItem key={n.to} className={n.to === "/" ? "menu-first-destination" : undefined} icon={n.icon} label={n.label} active={isActive(n)}
             href={n.to} home={n.to === "/"} onClick={routeClick(nav, n.to)}
             notifications={n.to === "/alerts" && watchlist.length ? watchlist.length : undefined} />
-        )
       ))}
       {/* Account at the very bottom of the rail (Siemens shell reference puts identity at the
           sidebar foot). Opens Settings; initials + name come from the authenticated principal.
@@ -215,12 +194,11 @@ function Rail() {
 // per CLAUDE.md's design contract), replacing the hand-rolled fixed-position siblings this
 // used to be. TopBar is now IxApplicationHeader (MIG-07); Rail is now IxMenu, and as of MIG-09
 // carries the old SideNav's content too, as IxMenuCategory groups inside the same menu rather
-// than a second one (MIG-08/09); AssistantDock is now IxPane (MIG-11). The command bar is the
+// than a second one (MIG-08/09). The command bar is the
 // one piece still rendered as its own row rather than through an iX primitive — that's MIG-10,
 // explicitly out of scope for this batch.
 function Shell() {
   const loc = useLocation();
-  const { dockOpen } = useApp();
   const noSidenav = loc.pathname.startsWith("/startup/");
   // "/" is itself a search page — its hero field is the same control, so the row would only
   // duplicate it (and make "the" search box ambiguous).
@@ -237,16 +215,13 @@ function Shell() {
             (there was never layout to reserve once the shell stopped fixed-positioning things
             by hand), so this dropped the now-inert class rather than keep threading dead state
             through the className. */}
-        <main className={"content" + (noSidenav ? " no-sidenav" : "") + (dockOpen ? " with-dock" : "")}>
+        <main className={"content" + (noSidenav ? " no-sidenav" : "")}>
           <Routes>
             <Route path="/" element={<SearchHome />} />
-            {/* "Solve a Problem". The route keeps its old name so links already shared resolve. */}
-            <Route path="/workspace" element={<SolvePage />} />
             <Route path="/explore" element={<Explore />} />
             <Route path="/startup/:id" element={<Profile />} />
             <Route path="/saved" element={<Saved />} />
             <Route path="/alerts" element={<Alerts />} />
-            <Route path="/ask" element={<AskAI />} />
             <Route path="/settings" element={<Settings />} />
             {/* Registered for everyone: the page renders its own explanation when the API
                 answers 403, which beats a blank 404 for a reviewer who was sent the link. */}
@@ -254,7 +229,6 @@ function Shell() {
           </Routes>
         </main>
       </IxContent>
-      <AssistantDock />
     </IxApplication>
   );
 }

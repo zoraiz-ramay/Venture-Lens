@@ -7,10 +7,6 @@
       "component": "SearchHome"
     },
     {
-      "path": "/workspace",
-      "component": "SolvePage"
-    },
-    {
       "path": "/explore",
       "component": "Explore"
     },
@@ -25,10 +21,6 @@
     {
       "path": "/alerts",
       "component": "Alerts"
-    },
-    {
-      "path": "/ask",
-      "component": "AskAI"
     },
     {
       "path": "/settings",
@@ -113,45 +105,6 @@
     {
       "method": "tracxnDisconnect",
       "args": []
-    },
-    {
-      "method": "solveRefine",
-      "args": [
-        "jobId",
-        "answers",
-        "note = \"\""
-      ]
-    },
-    {
-      "method": "solveAsk",
-      "args": [
-        "jobId",
-        "question",
-        "history = []",
-        "ids = []"
-      ]
-    },
-    {
-      "method": "solveNarrow",
-      "args": [
-        "jobId",
-        "{ text",
-        "filters } = {}"
-      ]
-    },
-    {
-      "method": "solveDetails",
-      "args": [
-        "jobId",
-        "id"
-      ]
-    },
-    {
-      "method": "solveVerify",
-      "args": [
-        "jobId",
-        "ids = []"
-      ]
     },
     {
       "method": "myRuns",
@@ -275,6 +228,54 @@
       ]
     },
     {
+      "method": "myFields",
+      "args": [
+        "runId"
+      ]
+    },
+    {
+      "method": "myCanvas",
+      "args": [
+        "runId"
+      ]
+    },
+    {
+      "method": "restyleCanvas",
+      "args": [
+        "runId",
+        "id",
+        "patch"
+      ]
+    },
+    {
+      "method": "removeCanvas",
+      "args": [
+        "runId",
+        "id"
+      ]
+    },
+    {
+      "method": "myTeam",
+      "args": [
+        "runId"
+      ]
+    },
+    {
+      "method": "clearMyTeam",
+      "args": [
+        "runId",
+        "list",
+        "name"
+      ]
+    },
+    {
+      "method": "clearMyField",
+      "args": [
+        "runId",
+        "field"
+      ]
+    },
+    {
       "method": "runLookup",
       "args": [
         "runId",
@@ -287,7 +288,9 @@
       "args": [
         "question",
         "runId = null",
-        "history = []"
+        "history = []",
+        "persona = \"assistant\"",
+        "canvasTarget = null"
       ]
     },
     {
@@ -334,9 +337,22 @@
     "--accent-soft",
     "--ai",
     "--ai-soft",
+    "--biz-at",
+    "--biz-r",
+    "--biz-spin",
+    "--biz-spin-ease",
+    "--biz-wheel",
     "--border",
     "--border-2",
+    "--brand-mint",
+    "--brand-teal",
     "--canvas",
+    "--canvas-s1",
+    "--canvas-s2",
+    "--canvas-s3",
+    "--canvas-s4",
+    "--canvas-s5",
+    "--canvas-s6",
     "--caret-x",
     "--chart-axes",
     "--chart-fit",
@@ -362,6 +378,7 @@
     "--hex-gap",
     "--hex-h",
     "--hex-size",
+    "--imap-fill",
     "--kind-capability",
     "--kind-dept",
     "--kind-industry",
@@ -399,12 +416,16 @@
     "--viz-level-4",
     "--viz-level-5",
     "--warning",
-    "--warning-soft"
+    "--warning-soft",
+    "--zc",
+    "--zorro-look-x",
+    "--zorro-look-y",
+    "--zorro-visor"
   ],
   "files": [
     {
       "path": "ui/src/App.jsx",
-      "lines": 306,
+      "lines": 280,
       "exports": [
         "App"
       ],
@@ -412,7 +433,7 @@
         "acct-avatar",
         "acct-name",
         "badge",
-        "brand-mark",
+        "brand-logo",
         "brand-text",
         "cmdbar",
         "cmdbar-row",
@@ -430,57 +451,23 @@
     },
     {
       "path": "ui/src/App.test.jsx",
-      "lines": 154,
+      "lines": 108,
       "exports": [],
       "css_classes": []
     },
     {
       "path": "ui/src/components/AnswerText.jsx",
-      "lines": 73,
+      "lines": 76,
       "exports": [
         "AnswerText"
       ],
       "css_classes": [
+        "answer-label",
         "dock-cite",
         "dock-gap",
         "dock-table",
         "dock-table-wrap"
       ]
-    },
-    {
-      "path": "ui/src/components/AssistantDock.jsx",
-      "lines": 216,
-      "exports": [
-        "Answer",
-        "AssistantDock"
-      ],
-      "css_classes": [
-        "assistant",
-        "assistant-pane",
-        "ctx",
-        "dock",
-        "dock-actions",
-        "dock-body",
-        "dock-field",
-        "dock-follow",
-        "dock-input",
-        "dock-intro",
-        "dock-msg",
-        "dock-note",
-        "dock-provider",
-        "dock-sources",
-        "dock-suggest",
-        "dock-text",
-        "input",
-        "muted",
-        "user"
-      ]
-    },
-    {
-      "path": "ui/src/components/AssistantDock.test.jsx",
-      "lines": 143,
-      "exports": [],
-      "css_classes": []
     },
     {
       "path": "ui/src/components/charts.jsx",
@@ -744,6 +731,111 @@
       "css_classes": []
     },
     {
+      "path": "ui/src/components/zorro/EmailDraft.jsx",
+      "lines": 47,
+      "exports": [
+        "EmailDraft"
+      ],
+      "css_classes": [
+        "email-alt",
+        "email-backdrop",
+        "email-draft",
+        "email-note",
+        "zc-remove"
+      ]
+    },
+    {
+      "path": "ui/src/components/zorro/EmailDraft.test.jsx",
+      "lines": 76,
+      "exports": [],
+      "css_classes": []
+    },
+    {
+      "path": "ui/src/components/zorro/Zorro.jsx",
+      "lines": 403,
+      "exports": [
+        "ZorroProvider",
+        "pointable",
+        "useMyFields",
+        "useMyTeam",
+        "useZorro",
+        "useZorroCanvas"
+      ],
+      "css_classes": [
+        "sr-only",
+        "zorro-boosters",
+        "zorro-tag",
+        "zorro-tether",
+        "zorro-unread"
+      ]
+    },
+    {
+      "path": "ui/src/components/zorro/Zorro.test.jsx",
+      "lines": 343,
+      "exports": [],
+      "css_classes": [
+        "profile-body-main"
+      ]
+    },
+    {
+      "path": "ui/src/components/zorro/ZorroBot.jsx",
+      "lines": 42,
+      "exports": [
+        "MOODS",
+        "ZorroBot"
+      ],
+      "css_classes": [
+        "zorro-antenna",
+        "zorro-core",
+        "zorro-ear",
+        "zorro-eye",
+        "zorro-eye-arc",
+        "zorro-eyes",
+        "zorro-float",
+        "zorro-happy",
+        "zorro-head",
+        "zorro-look",
+        "zorro-shell",
+        "zorro-stroke",
+        "zorro-visor"
+      ]
+    },
+    {
+      "path": "ui/src/components/zorro/ZorroChat.jsx",
+      "lines": 121,
+      "exports": [
+        "ZorroChat"
+      ],
+      "css_classes": [
+        "answer-label",
+        "dock-field",
+        "dock-msg",
+        "dock-src",
+        "dock-text",
+        "input",
+        "muted",
+        "user",
+        "warn",
+        "zorro-body",
+        "zorro-chat",
+        "zorro-chips",
+        "zorro-context",
+        "zorro-context-title",
+        "zorro-email",
+        "zorro-head",
+        "zorro-input",
+        "zorro-intro",
+        "zorro-link-n",
+        "zorro-links",
+        "zorro-quote",
+        "zorro-reply",
+        "zorro-saved",
+        "zorro-topic",
+        "zorro-typing",
+        "zorro-who"
+      ]
+    },
+    {
       "path": "ui/src/main.jsx",
       "lines": 17,
       "exports": [],
@@ -814,20 +906,6 @@
         "panel",
         "star-btn",
         "tool-btn"
-      ]
-    },
-    {
-      "path": "ui/src/pages/AskAI.jsx",
-      "lines": 27,
-      "exports": [
-        "AskAI"
-      ],
-      "css_classes": [
-        "crumb",
-        "muted",
-        "page-head",
-        "page-title",
-        "panel"
       ]
     },
     {
@@ -946,29 +1024,89 @@
       ]
     },
     {
-      "path": "ui/src/pages/profile/BusinessFlow.jsx",
-      "lines": 92,
+      "path": "ui/src/pages/profile/AdvancedSearch.jsx",
+      "lines": 24,
       "exports": [
-        "BusinessFlow"
+        "AdvancedSearch"
       ],
       "css_classes": [
-        "biz-card-icon",
-        "biz-card-label",
-        "biz-card-text",
-        "biz-ref",
+        "advanced-run",
+        "advanced-search",
+        "muted",
+        "search-assess"
+      ]
+    },
+    {
+      "path": "ui/src/pages/profile/BusinessFlow.jsx",
+      "lines": 114,
+      "exports": [
+        "BusinessFlow",
+        "distinctSteps"
+      ],
+      "css_classes": [
+        "biz-section",
         "biz-skeleton",
-        "biz-source",
-        "biz-source-n",
-        "biz-sources",
-        "biz-story",
-        "muted"
+        "biz-skeleton-text",
+        "biz-skeleton-wheel",
+        "muted",
+        "panel"
       ]
     },
     {
       "path": "ui/src/pages/profile/BusinessFlow.test.jsx",
-      "lines": 95,
+      "lines": 160,
       "exports": [],
       "css_classes": []
+    },
+    {
+      "path": "ui/src/pages/profile/BusinessWheel.jsx",
+      "lines": 112,
+      "exports": [
+        "BusinessWheel",
+        "spinTo"
+      ],
+      "css_classes": [
+        "biz-detail-foot",
+        "biz-detail-head",
+        "biz-detail-label",
+        "biz-detail-n",
+        "biz-detail-text",
+        "biz-dots",
+        "biz-hub",
+        "biz-hub-name",
+        "biz-node-icon",
+        "biz-node-inner",
+        "biz-node-label",
+        "biz-ref",
+        "biz-spin",
+        "biz-wheel",
+        "biz-wheel-pointer",
+        "biz-wheel-ring",
+        "muted",
+        "sr-only",
+        "zorro-ask"
+      ]
+    },
+    {
+      "path": "ui/src/pages/profile/EcosystemDetail.jsx",
+      "lines": 90,
+      "exports": [
+        "CustomerDetail",
+        "DetailFrame",
+        "PartnerDetail",
+        "ProgrammeDetail"
+      ],
+      "css_classes": [
+        "eyebrow",
+        "inv-basis",
+        "inv-block",
+        "inv-detail",
+        "inv-detail-head",
+        "inv-tag",
+        "inv-tagline",
+        "inv-text",
+        "muted"
+      ]
     },
     {
       "path": "ui/src/pages/profile/EvidenceTab.jsx",
@@ -982,6 +1120,69 @@
         "muted",
         "panel",
         "status-dot"
+      ]
+    },
+    {
+      "path": "ui/src/pages/profile/HeaderLinks.jsx",
+      "lines": 48,
+      "exports": [
+        "HeaderLinks",
+        "modelLabel"
+      ],
+      "css_classes": [
+        "ph-fact",
+        "ph-link",
+        "ph-links"
+      ]
+    },
+    {
+      "path": "ui/src/pages/profile/HeaderLinks.test.jsx",
+      "lines": 16,
+      "exports": [],
+      "css_classes": []
+    },
+    {
+      "path": "ui/src/pages/profile/InvestorDetail.jsx",
+      "lines": 54,
+      "exports": [
+        "InvestorDetail"
+      ],
+      "css_classes": [
+        "eyebrow",
+        "inv-basis",
+        "inv-block",
+        "inv-facts",
+        "inv-figure",
+        "inv-lead",
+        "inv-rounds",
+        "inv-tag",
+        "muted"
+      ]
+    },
+    {
+      "path": "ui/src/pages/profile/InvestorMap.jsx",
+      "lines": 134,
+      "exports": [
+        "InvestorMap",
+        "amountMillions",
+        "dealsText",
+        "initialsOf",
+        "squarify",
+        "tileValues"
+      ],
+      "css_classes": [
+        "imap",
+        "imap-empty",
+        "imap-fig",
+        "imap-grid",
+        "imap-head",
+        "imap-initials",
+        "imap-key",
+        "imap-legend",
+        "imap-name",
+        "imap-skel",
+        "muted",
+        "ours"
       ]
     },
     {
@@ -1005,8 +1206,9 @@
     },
     {
       "path": "ui/src/pages/profile/MarketSignals.jsx",
-      "lines": 125,
+      "lines": 149,
       "exports": [
+        "CompanySignals",
         "MarketSignals"
       ],
       "css_classes": [
@@ -1038,7 +1240,7 @@
     },
     {
       "path": "ui/src/pages/profile/MarketTab.jsx",
-      "lines": 217,
+      "lines": 225,
       "exports": [
         "MarketTab"
       ],
@@ -1071,44 +1273,46 @@
     },
     {
       "path": "ui/src/pages/profile/MarketTab.test.jsx",
-      "lines": 102,
+      "lines": 108,
       "exports": [],
       "css_classes": []
     },
     {
       "path": "ui/src/pages/profile/OverviewTab.jsx",
-      "lines": 207,
+      "lines": 169,
       "exports": [
         "OverviewTab"
       ],
       "css_classes": [
-        "chip",
+        "answer-label",
+        "fact-icon",
+        "fact-sheet",
         "k",
-        "list-main",
-        "list-row",
-        "metric",
-        "metric-row",
-        "muted",
+        "metric-conflict",
+        "mine-undo",
+        "mine-v",
+        "mine-value",
+        "panel",
+        "profile-glance",
         "s",
-        "unverified",
         "v"
       ]
     },
     {
       "path": "ui/src/pages/profile/OverviewTab.test.jsx",
-      "lines": 32,
+      "lines": 92,
       "exports": [],
       "css_classes": []
     },
     {
       "path": "ui/src/pages/profile/people.test.jsx",
-      "lines": 73,
+      "lines": 76,
       "exports": [],
       "css_classes": []
     },
     {
       "path": "ui/src/pages/profile/ProfileLayout.jsx",
-      "lines": 69,
+      "lines": 70,
       "exports": [
         "ProfileLayout"
       ],
@@ -1119,29 +1323,9 @@
     },
     {
       "path": "ui/src/pages/profile/ProfileSignals.test.jsx",
-      "lines": 87,
+      "lines": 117,
       "exports": [],
       "css_classes": []
-    },
-    {
-      "path": "ui/src/pages/profile/ReferenceCustomers.jsx",
-      "lines": 64,
-      "exports": [
-        "ReferenceCustomers",
-        "namedCustomers"
-      ],
-      "css_classes": [
-        "cust-body",
-        "cust-grid",
-        "cust-lede",
-        "cust-mark",
-        "cust-meta",
-        "cust-none",
-        "cust-segment",
-        "cust-tag",
-        "eyebrow",
-        "muted"
-      ]
     },
     {
       "path": "ui/src/pages/profile/scoring/CriterionDetail.jsx",
@@ -1257,7 +1441,8 @@
       "path": "ui/src/pages/profile/scoring/FitSummary.jsx",
       "lines": 154,
       "exports": [
-        "FitSummary"
+        "FitSummary",
+        "strengthOf"
       ],
       "css_classes": [
         "anchor-alias",
@@ -1748,7 +1933,7 @@
     },
     {
       "path": "ui/src/pages/profile/Section.jsx",
-      "lines": 25,
+      "lines": 56,
       "exports": [
         "Section"
       ],
@@ -1757,24 +1942,86 @@
       ]
     },
     {
+      "path": "ui/src/pages/profile/SourceRefs.jsx",
+      "lines": 35,
+      "exports": [
+        "Refs",
+        "numberSources"
+      ],
+      "css_classes": [
+        "refs"
+      ]
+    },
+    {
+      "path": "ui/src/pages/profile/TeamEdits.jsx",
+      "lines": 49,
+      "exports": [
+        "EditContext",
+        "LIST_OF",
+        "MineNote",
+        "TAG",
+        "editFor",
+        "withEdits"
+      ],
+      "css_classes": [
+        "answer-label",
+        "inv-block",
+        "inv-text",
+        "mine-note",
+        "mine-note-head",
+        "mine-undo"
+      ]
+    },
+    {
+      "path": "ui/src/pages/profile/TeamEdits.test.jsx",
+      "lines": 55,
+      "exports": [],
+      "css_classes": []
+    },
+    {
+      "path": "ui/src/pages/profile/TeamPeople.jsx",
+      "lines": 67,
+      "exports": [
+        "TeamPeople"
+      ],
+      "css_classes": [
+        "people",
+        "people-strip",
+        "person-bg",
+        "person-body",
+        "person-card",
+        "person-links",
+        "person-name",
+        "person-role",
+        "person-tab-name",
+        "person-tab-role",
+        "sig-new"
+      ]
+    },
+    {
       "path": "ui/src/pages/profile/TeamSection.jsx",
-      "lines": 102,
+      "lines": 183,
       "exports": [
         "TeamSection"
       ],
       "css_classes": [
-        "chip",
-        "fd-stored",
-        "link-btn",
+        "answer-label",
         "muted",
         "sig-new",
+        "team-col",
+        "team-col-head",
+        "team-col-icon",
+        "team-col-label",
+        "team-col-list",
+        "team-cols",
         "team-head",
-        "team-head-meta"
+        "team-main",
+        "team-mine"
       ]
     },
     {
       "path": "ui/src/pages/profile/TeamSection.test.jsx",
-      "lines": 52,
+      "lines": 239,
       "exports": [],
       "css_classes": []
     },
@@ -1785,8 +2032,55 @@
       "css_classes": []
     },
     {
+      "path": "ui/src/pages/profile/WebSourced.jsx",
+      "lines": 29,
+      "exports": [
+        "WebSourced"
+      ],
+      "css_classes": [
+        "chip",
+        "unverified"
+      ]
+    },
+    {
+      "path": "ui/src/pages/profile/ZorroCanvas.jsx",
+      "lines": 215,
+      "exports": [
+        "ZorroCanvas"
+      ],
+      "css_classes": [
+        "muted",
+        "zc-ask",
+        "zc-axes",
+        "zc-card",
+        "zc-dot",
+        "zc-empty",
+        "zc-grid",
+        "zc-head",
+        "zc-hit",
+        "zc-legend",
+        "zc-line",
+        "zc-note",
+        "zc-point",
+        "zc-remove",
+        "zc-seg",
+        "zc-svg",
+        "zc-table",
+        "zc-tool",
+        "zc-tools",
+        "zc-top",
+        "zorro-ask"
+      ]
+    },
+    {
+      "path": "ui/src/pages/profile/ZorroCanvas.test.jsx",
+      "lines": 138,
+      "exports": [],
+      "css_classes": []
+    },
+    {
       "path": "ui/src/pages/Profile.jsx",
-      "lines": 261,
+      "lines": 291,
       "exports": [
         "Profile"
       ],
@@ -1796,15 +2090,17 @@
         "btn",
         "empty",
         "grid2",
-        "link-btn",
         "muted",
+        "open",
         "panel",
+        "ph-action-group",
         "ph-actions",
+        "ph-back",
         "ph-badges",
+        "ph-desc",
         "ph-facts",
         "ph-logo",
         "ph-main",
-        "ph-more",
         "ph-pending",
         "ph-row",
         "ph-title",
@@ -1819,13 +2115,13 @@
     },
     {
       "path": "ui/src/pages/Profile.test.jsx",
-      "lines": 457,
+      "lines": 465,
       "exports": [],
       "css_classes": []
     },
     {
       "path": "ui/src/pages/ProgrammeCriteria.test.jsx",
-      "lines": 195,
+      "lines": 198,
       "exports": [],
       "css_classes": []
     },
@@ -1846,14 +2142,17 @@
     },
     {
       "path": "ui/src/pages/SearchHome.jsx",
-      "lines": 85,
+      "lines": 114,
       "exports": [
+        "CONTACT_EMAIL",
+        "CONTACT_SHAREPOINT",
         "SearchHome",
         "parseStartups"
       ],
       "css_classes": [
         "batch-search",
         "batch-toggle",
+        "home-contact",
         "lens",
         "muted",
         "panel",
@@ -1862,15 +2161,18 @@
         "research-list",
         "research-session",
         "search-assess",
+        "search-depth",
         "search-hero",
+        "search-hero-logo",
         "search-hero-sub",
+        "search-hero-team",
         "search-hero-title",
         "startup-home"
       ]
     },
     {
       "path": "ui/src/pages/SearchHome.test.jsx",
-      "lines": 64,
+      "lines": 92,
       "exports": [],
       "css_classes": []
     },
@@ -1915,349 +2217,8 @@
       "css_classes": []
     },
     {
-      "path": "ui/src/pages/solve/AgentTrace.jsx",
-      "lines": 78,
-      "exports": [
-        "AgentTrace"
-      ],
-      "css_classes": [
-        "sr-only",
-        "viz-step-ms",
-        "viz-step-role",
-        "viz-step-sum",
-        "viz-trace"
-      ]
-    },
-    {
-      "path": "ui/src/pages/solve/AnswerFlow.test.jsx",
-      "lines": 134,
-      "exports": [],
-      "css_classes": []
-    },
-    {
-      "path": "ui/src/pages/solve/AnswerReport.jsx",
-      "lines": 90,
-      "exports": [
-        "AnswerReport"
-      ],
-      "css_classes": [
-        "muted",
-        "solve-empty",
-        "solve-note",
-        "viz-card",
-        "viz-filter",
-        "viz-grid",
-        "viz-narrative",
-        "viz-report",
-        "viz-section",
-        "viz-section-head",
-        "viz-skel-line",
-        "viz-skeleton"
-      ]
-    },
-    {
-      "path": "ui/src/pages/solve/AnswerReport.test.jsx",
-      "lines": 138,
-      "exports": [],
-      "css_classes": []
-    },
-    {
-      "path": "ui/src/pages/solve/answerTestKit.jsx",
-      "lines": 32,
-      "exports": [
-        "ixButton",
-        "mount",
-        "respondWith"
-      ],
-      "css_classes": []
-    },
-    {
-      "path": "ui/src/pages/solve/CandidateList.jsx",
-      "lines": 82,
-      "exports": [
-        "CandidateList"
-      ],
-      "css_classes": [
-        "badge",
-        "muted",
-        "pending",
-        "solve-band",
-        "solve-details",
-        "solve-empty",
-        "solve-facts",
-        "solve-group",
-        "solve-group-head",
-        "solve-list",
-        "solve-name",
-        "solve-pick",
-        "solve-quote",
-        "solve-reason",
-        "solve-row",
-        "solve-row-actions",
-        "solve-row-head",
-        "solve-row-main",
-        "solve-source"
-      ]
-    },
-    {
-      "path": "ui/src/pages/solve/ChartCard.jsx",
-      "lines": 16,
-      "exports": [
-        "ChartCard"
-      ],
-      "css_classes": [
-        "muted",
-        "sr-only",
-        "viz-card",
-        "viz-card-title",
-        "viz-note"
-      ]
-    },
-    {
-      "path": "ui/src/pages/solve/CompareTable.jsx",
-      "lines": 67,
-      "exports": [
-        "CompareTable"
-      ],
-      "css_classes": [
-        "muted",
-        "solve-cell-empty",
-        "solve-compare",
-        "solve-compare-scroll",
-        "solve-compare-table",
-        "solve-group-head",
-        "solve-quote-inline",
-        "sr-only"
-      ]
-    },
-    {
-      "path": "ui/src/pages/solve/Interpretation.jsx",
-      "lines": 68,
-      "exports": [
-        "Interpretation"
-      ],
-      "css_classes": [
-        "muted",
-        "solve-ai",
-        "solve-facet",
-        "solve-facet-label",
-        "solve-facets",
-        "solve-problem",
-        "solve-read",
-        "solve-read-head",
-        "solve-refined",
-        "solve-restatement"
-      ]
-    },
-    {
-      "path": "ui/src/pages/solve/LookupAnswer.jsx",
-      "lines": 23,
-      "exports": [
-        "LookupAnswer"
-      ],
-      "css_classes": [
-        "muted",
-        "solve-ask-thread",
-        "solve-empty",
-        "solve-group"
-      ]
-    },
-    {
-      "path": "ui/src/pages/solve/MarketReport.jsx",
-      "lines": 80,
-      "exports": [
-        "MarketReport"
-      ],
-      "css_classes": [
-        "muted",
-        "solve-empty",
-        "viz-section",
-        "viz-section-head",
-        "viz-toolbar"
-      ]
-    },
-    {
-      "path": "ui/src/pages/solve/NarrowBox.jsx",
-      "lines": 39,
-      "exports": [
-        "NarrowBox"
-      ],
-      "css_classes": [
-        "input",
-        "muted",
-        "solve-ask",
-        "solve-ask-form",
-        "solve-refined"
-      ]
-    },
-    {
-      "path": "ui/src/pages/solve/ProblemInput.jsx",
-      "lines": 50,
-      "exports": [
-        "ProblemInput"
-      ],
-      "css_classes": [
-        "muted",
-        "solve-examples",
-        "solve-start",
-        "solve-start-submit"
-      ]
-    },
-    {
-      "path": "ui/src/pages/solve/QuestionBar.jsx",
-      "lines": 77,
-      "exports": [
-        "QuestionBar",
-        "understood"
-      ],
-      "css_classes": [
-        "muted",
-        "solve-ai",
-        "solve-qbar",
-        "solve-qbar-choice",
-        "solve-qbar-label",
-        "solve-qbar-question",
-        "solve-qbar-read",
-        "sr-only"
-      ]
-    },
-    {
-      "path": "ui/src/pages/solve/ResultTable.jsx",
-      "lines": 170,
-      "exports": [
-        "RelTags",
-        "ResultTable"
-      ],
-      "css_classes": [
-        "input",
-        "muted",
-        "solve-cell-empty",
-        "solve-pick",
-        "sr-only",
-        "viz-cell-actions",
-        "viz-cell-name",
-        "viz-col-pick",
-        "viz-col-quote",
-        "viz-detail-msg",
-        "viz-key",
-        "viz-member",
-        "viz-more",
-        "viz-rel",
-        "viz-rel-level",
-        "viz-rels",
-        "viz-sort",
-        "viz-sort-mobile",
-        "viz-src",
-        "viz-table",
-        "viz-table-wrap"
-      ]
-    },
-    {
-      "path": "ui/src/pages/solve/ShortlistAsk.jsx",
-      "lines": 69,
-      "exports": [
-        "ShortlistAsk"
-      ],
-      "css_classes": [
-        "dock-msg",
-        "input",
-        "muted",
-        "solve-ask",
-        "solve-ask-form",
-        "solve-ask-thread",
-        "solve-examples",
-        "user"
-      ]
-    },
-    {
-      "path": "ui/src/pages/solve/SolvePage.jsx",
-      "lines": 138,
-      "exports": [
-        "SolvePage"
-      ],
-      "css_classes": [
-        "muted",
-        "page-head",
-        "page-title",
-        "solve-dev-notice",
-        "solve-failed",
-        "solve-page",
-        "solve-selection"
-      ]
-    },
-    {
-      "path": "ui/src/pages/solve/SolvePage.test.jsx",
-      "lines": 169,
-      "exports": [],
-      "css_classes": []
-    },
-    {
-      "path": "ui/src/pages/solve/StackedChart.jsx",
-      "lines": 61,
-      "exports": [
-        "StackedChart"
-      ],
-      "css_classes": [
-        "viz-bar-value",
-        "viz-key",
-        "viz-legend",
-        "viz-stack-bar",
-        "viz-stack-row",
-        "viz-stack-track"
-      ]
-    },
-    {
-      "path": "ui/src/pages/solve/StatCard.jsx",
-      "lines": 73,
-      "exports": [
-        "StatCard"
-      ],
-      "css_classes": [
-        "muted",
-        "solve-stat-hint",
-        "solve-stat-parts",
-        "viz-card",
-        "viz-card-title",
-        "viz-hero",
-        "viz-hero-unit",
-        "viz-hero-value",
-        "viz-key",
-        "viz-legend",
-        "viz-secondary",
-        "viz-secondary-label",
-        "viz-secondary-value",
-        "viz-split",
-        "viz-stat",
-        "viz-stat-main",
-        "viz-stat-side"
-      ]
-    },
-    {
-      "path": "ui/src/pages/solve/ViewCharts.jsx",
-      "lines": 132,
-      "exports": [
-        "ViewCharts"
-      ],
-      "css_classes": [
-        "muted",
-        "static",
-        "viz-bar-fill",
-        "viz-bar-label",
-        "viz-bar-row",
-        "viz-bar-track",
-        "viz-bar-value",
-        "viz-bars",
-        "viz-col-fill",
-        "viz-col-label",
-        "viz-col-plot",
-        "viz-col-value",
-        "viz-grid",
-        "viz-ratio"
-      ]
-    },
-    {
       "path": "ui/src/research.jsx",
-      "lines": 50,
+      "lines": 51,
       "exports": [
         "ResearchProvider",
         "useResearch"
@@ -2277,10 +2238,10 @@
     }
   ],
   "totals": {
-    "routes": 9,
-    "api_methods": 49,
-    "design_tokens": 71,
-    "jsx_files": 125,
-    "jsx_lines": 13256
+    "routes": 7,
+    "api_methods": 51,
+    "design_tokens": 89,
+    "jsx_files": 120,
+    "jsx_lines": 13628
   }
 }

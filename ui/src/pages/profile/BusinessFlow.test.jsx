@@ -1,10 +1,11 @@
-import { render, screen, within, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, within, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 /**
  * "How this startup works" is a short story in plain words — the problem, what they offer, how
- * it works, who buys it, how it makes money — each sentence cited (checked on the server), with
- * no labels on the cards and one numbered sources line underneath.
+ * it works, who buys it, how it makes money — each sentence cited (checked on the server), drawn
+ * as a wheel of headings around the company with the chosen step's sentence beside it. Each
+ * footnote number opens its own source, so no sources line is needed underneath.
  */
 vi.mock("../../api.js", () => ({ api: { runBusinessFlow: vi.fn() } }));
 
@@ -32,29 +33,60 @@ describe("BusinessFlow", () => {
     expect(api.runBusinessFlow).toHaveBeenCalledTimes(1);
   });
 
-  it("tells the business as plain steps, with the sources as numbered footnotes rather than labels", async () => {
+  const wheel = () => screen.findByRole("tablist", { name: "How this startup works, step by step" });
+  const panel = () => screen.getByRole("tabpanel");
+
+  it("tells the business one step at a time, each sentence footnoted to the source it came from", async () => {
     api.runBusinessFlow.mockResolvedValue(FLOW);
     render(<BusinessFlow res={{ run_id: 601, company: "Radical Dot" }} />);
-    const story = await screen.findByRole("list", { name: "How this startup works, step by step" });
-    const cards = within(story).getAllByRole("listitem");
-    expect(cards.map((c) => c.querySelector(".biz-card-label").textContent)).toEqual(["The problem", "What they offer", "Who buys it"]);
-    expect(cards[0]).toHaveTextContent("Mixed plastic waste cannot be recycled today.");
-    expect(cards[0]).not.toHaveTextContent("Research summary");                 // no labels on the cards
-    expect(cards[0]).toHaveAttribute("title", "unrecyclable plastic waste");    // the sentence it came from, on hover
-    // One source, one number, however many cards cite it.
-    expect(within(cards[1]).getByRole("link", { name: "Source 1" })).toHaveAttribute("href", "#biz-src-1");
-    expect(within(cards[2]).getAllByRole("link").map((a) => a.textContent)).toEqual(["2", "3"]);
-    const sources = document.querySelector(".biz-sources");
-    expect(sources).toHaveTextContent("Research summary");
-    expect(within(sources).getByRole("link", { name: /seg\.test/ })).toHaveAttribute("href", "https://seg.test");
+    const tabs = within(await wheel()).getAllByRole("tab");
+    expect(tabs.map((t) => t.querySelector(".biz-node-label").textContent)).toEqual(["The problem", "What they offer", "Who buys it"]);
+    expect(tabs[0]).toHaveAttribute("aria-selected", "true");
+    expect(panel()).toHaveTextContent("Mixed plastic waste cannot be recycled today.");
+    // No source name printed on the sentence: only a number, named for screen readers.
+    expect(panel().querySelector(".biz-detail-text").firstChild.textContent).toBe("Mixed plastic waste cannot be recycled today.");
+    expect(panel().querySelector(".biz-ref [title]")).toHaveAttribute("title", "Research summary");
+    expect(panel()).toHaveAttribute("title", "unrecyclable plastic waste");     // the sentence it came from, on hover
+    // One source, one number, however many steps cite it. A source with no page still names itself.
+    fireEvent.click(tabs[1]);
+    expect(panel().querySelector(".biz-ref")).toHaveTextContent("1: source, Research summary");
+    fireEvent.click(tabs[2]);
+    expect([...panel().querySelectorAll(".biz-ref")].map((r) => r.textContent.slice(0, 1))).toEqual(["2", "3"]);
+    // A source with a page is a link to it, named for screen readers and on hover.
+    const link = within(panel()).getByRole("link", { name: /^Source 3: / });
+    expect(link).toHaveAttribute("href", "https://seg.test");
+    expect(link).toHaveAttribute("target", "_blank");
+    expect(document.querySelector(".biz-sources")).toBeNull();
     expect(api.runBusinessFlow).toHaveBeenCalledWith(601);
+  });
+
+  it("shows the chosen step's sentence and steps through them with the arrow keys", async () => {
+    api.runBusinessFlow.mockResolvedValue(FLOW);
+    render(<BusinessFlow res={{ run_id: 611, company: "Radical Dot" }} />);   // run ids are cached per module
+    const tabs = within(await wheel()).getAllByRole("tab");
+    expect(screen.getByText("Radical Dot")).toBeInTheDocument();
+    expect(within(await wheel()).queryByText("Radical Dot")).toBeNull();        // the hub is not a step
+
+    fireEvent.click(screen.getByRole("tab", { name: "Who buys it" }));
+    expect(panel()).toHaveTextContent("Chemical producers.");
+    expect(panel()).toHaveTextContent("3 / 3");
+    expect(panel()).toHaveAccessibleName("Who buys it");
+
+    fireEvent.keyDown(tabs[2], { key: "ArrowRight" });                          // wraps round
+    expect(tabs[0]).toHaveAttribute("aria-selected", "true");
+    expect(tabs[0]).toHaveFocus();
+    expect(tabs.map((t) => t.tabIndex)).toEqual([0, -1, -1]);                    // one tab stop
+    fireEvent.keyDown(tabs[0], { key: "End" });
+    expect(tabs[2]).toHaveAttribute("aria-selected", "true");
+
+    expect(screen.queryByRole("button", { name: /Next|Previous/ })).toBeNull();  // the wheel is the control
   });
 
   it("says when the research does not describe enough, instead of drawing a thin story", async () => {
     api.runBusinessFlow.mockResolvedValue({ status: "insufficient", steps: [], message: "The research does not describe enough of how this business works." });
     render(<BusinessFlow res={{ run_id: 602 }} />);
     expect(await screen.findByText("The research does not describe enough of how this business works.")).toBeInTheDocument();
-    expect(screen.queryByRole("list", { name: /step by step/ })).toBeNull();
+    expect(screen.queryByRole("tablist", { name: /step by step/ })).toBeNull();
   });
 
   it("waits for a saved run, and shows an error instead of an empty section", async () => {
@@ -90,5 +122,38 @@ describe("Revenue tile", () => {
     expect(within(t).getByText("—")).toBeInTheDocument();
     expect(within(t).queryByRole("link")).toBeNull();
     await waitFor(() => expect(api.runBusinessFlow).not.toHaveBeenCalled());   // no run id, no request
+  });
+});
+
+describe("BusinessFlow repetition", () => {
+  const step = (id, label, text) => ({ id, label, text, sources: [src("E1", "summary", text)] });
+
+  it("drops what an earlier step already said, and a step with nothing new left", async () => {
+    api.runBusinessFlow.mockResolvedValue({ status: "ok", steps: [
+      step("problem", "The problem", "Factories are short of labour. The provided information does not specify which ones."),
+      step("offer", "What they offer", "It develops humanoid robots for industrial and commercial use; its products are Alpha Wheeled and Alpha Bipedal."),
+      step("customers", "Who buys it", "Its target customers are manufacturers; Schaeffler has deployment agreements."),
+      step("money", "How it makes money", "It develops humanoid robots for industrial and commercial use; its commercial deployment is hardware, and Schaeffler has deployment agreements."),
+      step("how", "How it works", "It develops humanoid robots for industrial and commercial use."),
+    ] });
+    render(<BusinessFlow res={{ run_id: 7401, company: "Humanoid" }} />);
+    const story = await screen.findByRole("tablist", { name: "How this startup works, step by step" });
+    const text = (label) => {
+      fireEvent.click(within(story).getByRole("tab", { name: label }));
+      return screen.getByRole("tabpanel").querySelector(".biz-detail-text").firstChild.textContent;
+    };
+    expect(text("The problem")).toBe("Factories are short of labour.");
+    expect(text("How it makes money")).toBe("Its commercial deployment is hardware.");
+    expect(within(story).queryByRole("tab", { name: "How it works" })).toBeNull();
+  });
+});
+
+describe("spinTo", () => {
+  it("puts the chosen step at the pointer by the shortest way round", async () => {
+    const { spinTo } = await import("./BusinessWheel.jsx");
+    expect(spinTo(0, 0, 5)).toBe(90);                     // first step starts at the pointer
+    expect(spinTo(90, 1, 5)).toBe(18);                    // next step: one fifth of a turn back
+    expect(spinTo(90, 4, 5)).toBe(162);                   // last step: one fifth forward, not four back
+    expect(spinTo(162, 0, 5)).toBe(90 + 0);               // and round again without unwinding
   });
 });

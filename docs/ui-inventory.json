@@ -353,6 +353,11 @@
     "--canvas-s4",
     "--canvas-s5",
     "--canvas-s6",
+    "--card",
+    "--card-customer",
+    "--card-investor",
+    "--card-partner",
+    "--card-programme",
     "--caret-x",
     "--chart-axes",
     "--chart-fit",
@@ -752,7 +757,7 @@
     },
     {
       "path": "ui/src/components/zorro/Zorro.jsx",
-      "lines": 403,
+      "lines": 404,
       "exports": [
         "ZorroProvider",
         "pointable",
@@ -771,7 +776,7 @@
     },
     {
       "path": "ui/src/components/zorro/Zorro.test.jsx",
-      "lines": 343,
+      "lines": 374,
       "exports": [],
       "css_classes": [
         "profile-body-main"
@@ -802,7 +807,7 @@
     },
     {
       "path": "ui/src/components/zorro/ZorroChat.jsx",
-      "lines": 121,
+      "lines": 142,
       "exports": [
         "ZorroChat"
       ],
@@ -821,6 +826,7 @@
         "zorro-chips",
         "zorro-context",
         "zorro-context-title",
+        "zorro-db",
         "zorro-email",
         "zorro-head",
         "zorro-input",
@@ -830,6 +836,7 @@
         "zorro-quote",
         "zorro-reply",
         "zorro-saved",
+        "zorro-sql",
         "zorro-topic",
         "zorro-typing",
         "zorro-who"
@@ -1024,16 +1031,51 @@
       ]
     },
     {
+      "path": "ui/src/pages/profile/AdvancedRun.jsx",
+      "lines": 124,
+      "exports": [
+        "AdvancedRun",
+        "STEPS",
+        "advancedProgress"
+      ],
+      "css_classes": [
+        "adv-bar",
+        "adv-run",
+        "adv-run-head",
+        "adv-run-hint",
+        "adv-run-now",
+        "adv-run-pct",
+        "adv-run-title",
+        "adv-step-mark",
+        "adv-steps",
+        "adv-tile",
+        "adv-tile-body",
+        "adv-tile-chip",
+        "adv-tile-cta",
+        "adv-tile-icon",
+        "adv-tile-sub",
+        "adv-tile-title",
+        "adv-tile-top",
+        "running",
+        "spinner",
+        "sr-only"
+      ]
+    },
+    {
+      "path": "ui/src/pages/profile/AdvancedRun.test.jsx",
+      "lines": 72,
+      "exports": [],
+      "css_classes": []
+    },
+    {
       "path": "ui/src/pages/profile/AdvancedSearch.jsx",
-      "lines": 24,
+      "lines": 23,
       "exports": [
         "AdvancedSearch"
       ],
       "css_classes": [
-        "advanced-run",
         "advanced-search",
-        "muted",
-        "search-assess"
+        "muted"
       ]
     },
     {
@@ -1054,7 +1096,7 @@
     },
     {
       "path": "ui/src/pages/profile/BusinessFlow.test.jsx",
-      "lines": 160,
+      "lines": 183,
       "exports": [],
       "css_classes": []
     },
@@ -1085,27 +1127,6 @@
         "muted",
         "sr-only",
         "zorro-ask"
-      ]
-    },
-    {
-      "path": "ui/src/pages/profile/EcosystemDetail.jsx",
-      "lines": 90,
-      "exports": [
-        "CustomerDetail",
-        "DetailFrame",
-        "PartnerDetail",
-        "ProgrammeDetail"
-      ],
-      "css_classes": [
-        "eyebrow",
-        "inv-basis",
-        "inv-block",
-        "inv-detail",
-        "inv-detail-head",
-        "inv-tag",
-        "inv-tagline",
-        "inv-text",
-        "muted"
       ]
     },
     {
@@ -1142,26 +1163,8 @@
       "css_classes": []
     },
     {
-      "path": "ui/src/pages/profile/InvestorDetail.jsx",
-      "lines": 54,
-      "exports": [
-        "InvestorDetail"
-      ],
-      "css_classes": [
-        "eyebrow",
-        "inv-basis",
-        "inv-block",
-        "inv-facts",
-        "inv-figure",
-        "inv-lead",
-        "inv-rounds",
-        "inv-tag",
-        "muted"
-      ]
-    },
-    {
       "path": "ui/src/pages/profile/InvestorMap.jsx",
-      "lines": 134,
+      "lines": 148,
       "exports": [
         "InvestorMap",
         "amountMillions",
@@ -1173,6 +1176,7 @@
       "css_classes": [
         "imap",
         "imap-empty",
+        "imap-face",
         "imap-fig",
         "imap-grid",
         "imap-head",
@@ -1279,7 +1283,7 @@
     },
     {
       "path": "ui/src/pages/profile/OverviewTab.jsx",
-      "lines": 169,
+      "lines": 186,
       "exports": [
         "OverviewTab"
       ],
@@ -1300,25 +1304,45 @@
     },
     {
       "path": "ui/src/pages/profile/OverviewTab.test.jsx",
-      "lines": 92,
+      "lines": 95,
       "exports": [],
       "css_classes": []
     },
     {
       "path": "ui/src/pages/profile/people.test.jsx",
-      "lines": 76,
+      "lines": 79,
+      "exports": [],
+      "css_classes": []
+    },
+    {
+      "path": "ui/src/pages/profile/ProfileFit.jsx",
+      "lines": 50,
+      "exports": [
+        "ProfileFit"
+      ],
+      "css_classes": [
+        "muted",
+        "panel",
+        "profile-fit",
+        "score-dialog"
+      ]
+    },
+    {
+      "path": "ui/src/pages/profile/ProfileFit.test.jsx",
+      "lines": 58,
       "exports": [],
       "css_classes": []
     },
     {
       "path": "ui/src/pages/profile/ProfileLayout.jsx",
-      "lines": 70,
+      "lines": 74,
       "exports": [
         "ProfileLayout"
       ],
       "css_classes": [
         "profile-body",
-        "profile-body-main"
+        "profile-body-main",
+        "profile-rail-col"
       ]
     },
     {
@@ -1613,7 +1637,7 @@
     },
     {
       "path": "ui/src/pages/profile/scoring/ScoreCards.jsx",
-      "lines": 118,
+      "lines": 125,
       "exports": [
         "FitCard",
         "MarketCard",
@@ -1624,6 +1648,7 @@
       "css_classes": [
         "anchor-alias",
         "center",
+        "fit-route",
         "muted",
         "score-card-bars",
         "score-card-body",
@@ -1954,23 +1979,12 @@
     },
     {
       "path": "ui/src/pages/profile/TeamEdits.jsx",
-      "lines": 49,
+      "lines": 20,
       "exports": [
-        "EditContext",
-        "LIST_OF",
-        "MineNote",
         "TAG",
-        "editFor",
         "withEdits"
       ],
-      "css_classes": [
-        "answer-label",
-        "inv-block",
-        "inv-text",
-        "mine-note",
-        "mine-note-head",
-        "mine-undo"
-      ]
+      "css_classes": []
     },
     {
       "path": "ui/src/pages/profile/TeamEdits.test.jsx",
@@ -2000,15 +2014,23 @@
     },
     {
       "path": "ui/src/pages/profile/TeamSection.jsx",
-      "lines": 183,
+      "lines": 149,
       "exports": [
         "TeamSection"
       ],
       "css_classes": [
         "answer-label",
+        "flip-back",
+        "flip-close",
+        "flip-face",
+        "flip-front",
+        "flip-hint",
+        "flip-inner",
+        "flip-label",
+        "flip-mark",
+        "flip-open",
+        "mine-undo",
         "muted",
-        "sig-new",
-        "team-col",
         "team-col-head",
         "team-col-icon",
         "team-col-label",
@@ -2021,7 +2043,7 @@
     },
     {
       "path": "ui/src/pages/profile/TeamSection.test.jsx",
-      "lines": 239,
+      "lines": 192,
       "exports": [],
       "css_classes": []
     },
@@ -2044,17 +2066,19 @@
     },
     {
       "path": "ui/src/pages/profile/ZorroCanvas.jsx",
-      "lines": 215,
+      "lines": 230,
       "exports": [
         "ZorroCanvas"
       ],
       "css_classes": [
         "muted",
+        "zc-add-hint",
+        "zc-add-plus",
+        "zc-add-title",
         "zc-ask",
         "zc-axes",
         "zc-card",
         "zc-dot",
-        "zc-empty",
         "zc-grid",
         "zc-head",
         "zc-hit",
@@ -2068,19 +2092,18 @@
         "zc-table",
         "zc-tool",
         "zc-tools",
-        "zc-top",
-        "zorro-ask"
+        "zc-top"
       ]
     },
     {
       "path": "ui/src/pages/profile/ZorroCanvas.test.jsx",
-      "lines": 138,
+      "lines": 152,
       "exports": [],
       "css_classes": []
     },
     {
       "path": "ui/src/pages/Profile.jsx",
-      "lines": 291,
+      "lines": 301,
       "exports": [
         "Profile"
       ],
@@ -2115,7 +2138,7 @@
     },
     {
       "path": "ui/src/pages/Profile.test.jsx",
-      "lines": 465,
+      "lines": 493,
       "exports": [],
       "css_classes": []
     },
@@ -2142,7 +2165,7 @@
     },
     {
       "path": "ui/src/pages/SearchHome.jsx",
-      "lines": 114,
+      "lines": 106,
       "exports": [
         "CONTACT_EMAIL",
         "CONTACT_SHAREPOINT",
@@ -2161,7 +2184,6 @@
         "research-list",
         "research-session",
         "search-assess",
-        "search-depth",
         "search-hero",
         "search-hero-logo",
         "search-hero-sub",
@@ -2172,7 +2194,7 @@
     },
     {
       "path": "ui/src/pages/SearchHome.test.jsx",
-      "lines": 92,
+      "lines": 89,
       "exports": [],
       "css_classes": []
     },
@@ -2240,8 +2262,8 @@
   "totals": {
     "routes": 7,
     "api_methods": 51,
-    "design_tokens": 89,
-    "jsx_files": 120,
-    "jsx_lines": 13628
+    "design_tokens": 94,
+    "jsx_files": 122,
+    "jsx_lines": 13857
   }
 }

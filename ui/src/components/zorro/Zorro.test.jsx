@@ -1,5 +1,8 @@
 import React from "react";
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render as rtlRender, screen, waitFor, within } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
+// The Profile view's Siemens Fit box reads the router (?pillar=), as the real page always has one.
+const render = (ui, options) => rtlRender(ui, { wrapper: MemoryRouter, ...options });
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("../../api.js", () => ({ api: { ask: vi.fn(), runBusinessFlow: vi.fn(() => new Promise(() => {})),
@@ -121,12 +124,40 @@ describe("Zorro", () => {
     expect(chat()).not.toHaveTextContent(/web search/i);
   });
 
+  it("opens with six questions: the startup, its competitors and market, and the app's databases", () => {
+    render(<ZorroProvider runId={7} company="Acme"><p>page</p></ZorroProvider>);
+    fireEvent.click(robot());
+    const chips = within(within(chat()).getByLabelText("Suggested questions")).getAllByRole("button").map((b) => b.textContent);
+    expect(chips).toHaveLength(6);
+    expect(chips).toEqual(expect.arrayContaining(["Who are its closest competitors?",
+      "Which startups in our applications database are most like Acme?", "Which Siemens tools could Acme build on?"]));
+  });
+
   it("still warns when an answer was not checked against any source", async () => {
     api.ask.mockResolvedValue(reply({ provider: "model", evidence: [], answer: "From memory." }));
     render(<ZorroProvider runId={7} company="Acme"><p>page</p></ZorroProvider>);
     fireEvent.click(robot());
     fireEvent.click(within(chat()).getByRole("button", { name: "Who are its closest competitors?" }));
     expect(await within(chat()).findByText("Not checked against a source")).toBeInTheDocument();
+  });
+
+  it("links an answer from the app's databases to its rows and shows the query it ran", async () => {
+    api.ask.mockResolvedValue(reply({ provider: "database", answer: "Axle Robotics fits [1].",
+      evidence: [{ url: "/explore?db=applications&q=Axle%20Robotics", title: "Startup applications: Axle Robotics" }],
+      database: { sql: "SELECT id, company FROM applications WHERE hq LIKE '%Germany%'", rows: 1, truncated: false,
+        semantic: [{ table: "applications", query: "anomaly detection", method: "words" }] } }));
+    render(<ZorroProvider runId={7} company="Acme"><p>page</p></ZorroProvider>);
+    fireEvent.click(robot());
+    fireEvent.click(within(chat()).getByRole("button", { name: "Summarise Acme in three lines" }));
+    await within(chat()).findByText(/Axle Robotics fits/);
+    const link = within(within(chat()).getByRole("list", { name: "Sources" })).getByRole("link");
+    expect(link).toHaveAttribute("href", "/explore?db=applications&q=Axle%20Robotics");
+    expect(link).toHaveTextContent("Startup applications: Axle Robotics");
+    const how = within(chat()).getByText("How Zorro searched the databases").closest("details");
+    expect(how).not.toHaveAttribute("open");
+    expect(how).toHaveTextContent("WHERE hq LIKE '%Germany%'");
+    expect(how).toHaveTextContent(/Closest in meaning among startup applications: “anomaly detection”/);
+    expect(how).toHaveTextContent(/matched by words/);
   });
 
   it("tags an estimated figure", async () => {

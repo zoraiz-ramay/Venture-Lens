@@ -1,4 +1,7 @@
-import { fireEvent, render, screen, within, waitFor } from "@testing-library/react";
+import { fireEvent, render as rtlRender, screen, within, waitFor } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
+// The Profile view's Siemens Fit box reads the router (?pillar=), as the real page always has one.
+const render = (ui, options) => rtlRender(ui, { wrapper: MemoryRouter, ...options });
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 /**
@@ -122,6 +125,26 @@ describe("Revenue tile", () => {
     expect(within(t).getByText("—")).toBeInTheDocument();
     expect(within(t).queryByRole("link")).toBeNull();
     await waitFor(() => expect(api.runBusinessFlow).not.toHaveBeenCalled());   // no run id, no request
+  });
+
+  it("estimates from sourced pre-orders when no revenue is published, and says it is not revenue", () => {
+    render(<OverviewTab res={{ company: "X", score: {}, traction: { divisions: [{ id: "revenue", status: "unknown" }] },
+      deep_profile: { commercial: { sales: [
+        { kind: "preorders", quote: "over 1,000 pre-orders worth $12 million", amount: "$12 million", source_url: "https://po.test" },
+        { kind: "units_sold", quote: "shipped 40 units to date", amount: "", source_url: "https://units.test" }] } } }} />);
+    const t = screen.getByText("Revenue").closest(".metric");
+    expect(t).toHaveTextContent("≈ $12 million");
+    expect(t).toHaveTextContent("estimated from pre-orders, not revenue");
+    expect(t).toHaveTextContent("units sold: reported");
+    expect(within(t).getAllByRole("link", { name: /source/ }).map((a) => a.getAttribute("href"))).toEqual(["https://po.test", "https://units.test"]);
+  });
+
+  it("keeps a published revenue figure over any pre-orders", () => {
+    render(<OverviewTab res={{ company: "X", score: {}, traction: { divisions: [{ id: "revenue", status: "evidenced", value_eur: 3e6, source_url: "https://rev.test" }] },
+      deep_profile: { commercial: { sales: [{ kind: "preorders", quote: "pre-orders worth $12 million", amount: "$12 million", source_url: "https://po.test" }] } } }} />);
+    const t = screen.getByText("Revenue").closest(".metric");
+    expect(t).toHaveTextContent(/€3(.0)?M/);
+    expect(t).not.toHaveTextContent("pre-orders");
   });
 });
 

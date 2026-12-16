@@ -1,5 +1,5 @@
 import React, { useRef, useState } from "react";
-import { iconClose } from "@siemens/ix-icons/icons";
+import { iconClose, iconPlus } from "@siemens/ix-icons/icons";
 import Icon from "../../components/Icon.jsx";
 import { useZorro, useZorroCanvas } from "../../components/zorro/Zorro.jsx";
 import ZorroBot from "../../components/zorro/ZorroBot.jsx";
@@ -15,7 +15,7 @@ import Refs, { numberSources } from "./SourceRefs.jsx";
    system's categorical order (never cycled — six at most), thin marks, recessive grid, a legend for
    two or more series, a tooltip on every mark, and the numbers as a table for screen readers. */
 
-const W = 560, H = 230, M = { top: 12, right: 12, bottom: 34, left: 48 };
+const W = 560, H = 280, M = { top: 12, right: 12, bottom: 34, left: 48 };
 const IW = W - M.left - M.right, IH = H - M.top - M.bottom;
 
 function niceMax(v) {
@@ -191,23 +191,38 @@ function Card({ item: stored, canvas }) {
   );
 }
 
+/* The way onto the canvas: one large tile, the whole of it a button, lit on hover. Empty, it is the
+   canvas; with charts drawn, it is the last card of the grid, the same size as they are: the product
+   owner wanted it in the next empty spot after the charts, not pinned to the top left above them. */
+function AddTile({ onOpen, empty, company }) {
+  return (
+    <button type="button" className={`zc-add${empty ? " zc-add-empty" : ""}`} onClick={onOpen}>
+      <span className="zc-add-plus" aria-hidden="true"><Icon icon={iconPlus} size={28} /></span>
+      <span className="zc-add-title">Customize your search with Zorro</span>
+      {empty && (
+        <span className="zc-add-hint">Compare {company || "this startup"} with its competitors, chart funding in its industry, or ask
+          what the app's databases hold. What he draws stays here, for you.</span>
+      )}
+    </button>
+  );
+}
+
 export default function ZorroCanvas({ res }) {
   const canvas = useZorroCanvas();
   const zorro = useZorro();
   if (!canvas || !zorro) return null;
   const sector = res.trend?.niche || "";
+  const open = (e) => zorro(canvasTopic(res.company, sector), e.currentTarget);
   return (
     <Section id="profile-zorro-canvas">
       <div className="zc-top">
         <h3>Zorro canvas</h3>
-        <button type="button" className="zorro-ask" onClick={(e) => zorro(canvasTopic(res.company, sector), e.currentTarget)}>
-          <ZorroBot size={18} />Ask Zorro for a chart or table</button>
       </div>
-      {canvas.items.length === 0 ? (
-        <p className="muted zc-empty">Ask Zorro to compare {res.company || "this startup"} with its competitors, chart funding in its
-          industry, or lay out anything about its market as a table or chart. What he draws stays here, for you.</p>
-      ) : (
-        <div className="zc-grid">{canvas.items.map((item) => <Card key={item.id} item={item} canvas={canvas} />)}</div>
+      {canvas.items.length === 0 ? <AddTile empty company={res.company} onOpen={open} /> : (
+        <div className="zc-grid">
+          {canvas.items.map((item) => <Card key={item.id} item={item} canvas={canvas} />)}
+          <AddTile onOpen={open} />
+        </div>
       )}
     </Section>
   );

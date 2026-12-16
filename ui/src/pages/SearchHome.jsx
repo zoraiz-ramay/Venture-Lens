@@ -32,8 +32,6 @@ export default function SearchHome() {
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
   const [text, setText] = useState("");
   const [batch, setBatch] = useState(false);
-  // Basic: the company's profile. Advanced: also Scoring & Fit and Market & Risk (core/pipeline depth).
-  const [depth, setDepth] = useState("basic");
   const [showSession, setShowSession] = useState(false);
   const inputRef = useRef(null);
   useEffect(() => {
@@ -55,7 +53,8 @@ export default function SearchHome() {
     if (busy || !names.length || names.length > 10 || names.some((n) => n.length > 200)) return;
     setBusy(true); setError("");
     try {
-      const rows = await start({ names, depth });
+      // Always a basic search (the profile and its Siemens Fit); the profile offers the advanced one.
+      const rows = await start({ names, depth: "basic" });
       if (alive.current && rows.length > 1) setShowSession(true);
       if (alive.current && rows.length === 1) nav(`/startup/new?name=${encodeURIComponent(rows[0].query)}&job=${rows[0].id}`);
     } catch (e) { setError(e.message); }
@@ -82,13 +81,6 @@ export default function SearchHome() {
         <IxDropdownItem label={batch ? "Single startup search" : "Mass search · up to 10 startups"}
           onClick={() => { setBatch(!batch); inputRef.current?.focus(); }} />
       </IxDropdown>
-    </div>
-    <div className="search-depth" role="group" aria-label="Search depth">
-      {[["basic", "Basic search", "The company's profile"], ["advanced", "Advanced search", "Adds Scoring & Fit and Market & Risk"]]
-        .map(([v, label, hint]) => (
-          <button key={v} type="button" aria-pressed={depth === v} onClick={() => setDepth(v)} title={hint}>
-            <strong>{label}</strong><span>{hint}</span></button>
-        ))}
     </div>
     {batch && <div className="batch-search">
       <div className="problem-submit"><span id="batch-help" className="muted">Separate names with commas · {names.length}/10</span>

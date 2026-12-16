@@ -54,7 +54,7 @@ describe("email drafts", () => {
     api.ask.mockResolvedValue({ answer: "It covers their Series A.", provider: "web", evidence: SRC,
       email: { subject: "Humanoid's Series A", body: "Hi,\n\nHumanoid raised $152M [1].\n\nSources:\n[1] Reuters — https://reuters.test/a" } });
     page();
-    fireEvent.click(await screen.findByRole("button", { name: "Ask Zorro for a chart or table" }));
+    fireEvent.click(await screen.findByRole("button", { name: /Customize your search with Zorro/ }));
     const chat = screen.getByRole("dialog", { name: "Zorro" });
     fireEvent.change(within(chat).getByRole("textbox", { name: "Ask Zorro" }), { target: { value: "Draft an email about their round" } });
     fireEvent.click(chat.querySelector(".zorro-input ix-icon-button"));

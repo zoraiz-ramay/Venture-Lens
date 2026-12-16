@@ -151,6 +151,8 @@ test.describe("profile", () => {
     await page.goto("/startup/1");
     // NVIDIA Inception is self_asserted in the fixture; presenting it as verified would
     // overstate the evidence, which is the one thing this product must not do.
+    // The names are on the back of the column's card: turn it over first.
+    await page.getByRole("button", { name: "Show Programmes and awards" }).click();
     await expect(page.getByText(/NVIDIA Inception/i).first()).toBeVisible();
     await expect(page.getByText(/claimed/i).first()).toBeVisible();
   });

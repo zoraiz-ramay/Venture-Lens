@@ -376,8 +376,8 @@ ix-menu:not(.expanded) .acct-name { display: none; }
    width — so the switch follows the space the rail leaves, not a viewport number to keep in step. */
 .profile-glance { display: flex; flex-wrap: wrap; gap: 12px; align-items: stretch; margin-bottom: 12px; }
 .profile-glance > .profile-section { margin-bottom: 0; }
-.profile-glance > .fact-sheet { flex: 1 1 260px; }
-.profile-glance > .biz-section { flex: 999 1 620px; min-width: 0; }
+.profile-glance > .fact-sheet { flex: 1 1 240px; }
+.profile-glance > .biz-section { flex: 999 1 520px; min-width: 0; }
 /* Label/value rows down one column, an icon as the scan landmark. Full width (wrapped), the same
    rows flow into as many columns as fit rather than stretching five lines across the page. */
 .fact-sheet dl { margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); column-gap: 24px; }
@@ -752,12 +752,15 @@ ix-menu:not(.expanded) .acct-name { display: none; }
   scroll-margin-top: calc(var(--profile-sticky-h, 200px) + 8px);
 }
 
-.section-rail {
+/* The rail's column sticks, so what sits under the rail (the advanced search) stays with it. */
+.profile-rail-col {
   position: sticky; top: calc(var(--profile-sticky-h, 200px) + 12px);
-  align-self: start;
-  background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
-  /* Only scrolls when the list genuinely outgrows the space beside it; six items never do. */
+  align-self: start; display: grid; gap: 12px; min-width: 0;
+  /* Only scrolls when the column genuinely outgrows the space beside it. */
   max-height: calc(100vh - var(--profile-sticky-h, 200px) - 28px); overflow-y: auto;
+}
+.section-rail {
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
 }
 .section-rail-groups { list-style: none; margin: 0; padding: 0; }
 .section-rail-group + .section-rail-group { border-top: 1px solid var(--border); }
@@ -822,7 +825,7 @@ ix-menu:not(.expanded) .acct-name { display: none; }
    instead: same markup, same state, no second implementation to keep in step. */
 @media (max-width: 1000px) {
   .profile-body { grid-template-columns: minmax(0, 1fr); }
-  .section-rail { position: static; max-height: none; margin-bottom: 12px; }
+  .profile-rail-col { position: static; max-height: none; margin-bottom: 12px; }
   /* Groups run across the row when collapsed, so all four are reachable without scrolling past
      the open one's sections. */
   .section-rail-groups { display: flex; flex-wrap: wrap; }
@@ -1854,7 +1857,75 @@ details.blind > summary { cursor: pointer; padding: 10px 14px; font-weight: 600;
 .score-card-bars { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 .score-card-bars li { display: grid; grid-template-columns: minmax(0, 1fr) minmax(60px, 1.2fr) auto; gap: 10px;
   align-items: center; font-size: 12.5px; }
+/* Siemens Fit on the Profile view (ProfileFit.jsx): Scoring & Fit's card in a narrow box, so the
+   ring sits over the three route bars instead of beside them, and the box is as tall as its row. */
+.profile-glance > .profile-fit { flex: 0 0 210px; display: flex; flex-direction: column; }
+.profile-fit > .score-card { flex: 1; height: auto; margin-bottom: 0; }
+.profile-fit .score-card-head { flex-direction: column; gap: 2px; }
+.profile-fit .score-card-chart { grid-template-columns: minmax(0, 1fr); justify-items: center; gap: 16px; }
+.profile-fit .score-card-bars { width: 100%; }
+/* The best route, named above the ring: one plain word, bold and a little larger. */
+.fit-route { display: flex; justify-content: center; align-items: baseline; gap: 6px; margin: 4px 0 12px; }
+.fit-route strong { font-size: 18px; font-weight: 700; color: var(--text-1); }
+.profile-fit .score-card-bars li { grid-template-columns: 74px minmax(0, 1fr) 24px; }
 /* A panel inside its popup: no second frame inside the dialog's own. */
+/* The advanced search under the rail (AdvancedRun.jsx): a square, coloured tile that is the button,
+   then the same square holding the progress bar and the log of the agents' steps while it runs. */
+.adv-run { width: 100%; }
+.adv-tile { position: relative; display: flex; flex-direction: column; width: 100%; aspect-ratio: 1 / 1; margin: 0; padding: 14px;
+  border: 1px solid color-mix(in srgb, var(--accent) 38%, var(--border)); border-radius: 14px; font: inherit; text-align: left;
+  overflow: hidden; color: var(--text-1);
+  /* The surface lit from its top corner by the accent: coloured, but the page's own dark, not a flat fill. */
+  background: radial-gradient(120% 90% at 100% 0%, color-mix(in srgb, var(--accent) 26%, transparent) 0%, transparent 60%),
+    linear-gradient(170deg, color-mix(in srgb, var(--accent) 12%, var(--surface)) 0%, var(--surface) 75%); }
+button.adv-tile { justify-content: space-between; gap: 10px; cursor: pointer;
+  transition: border-color .18s, box-shadow .18s, transform .18s; }
+button.adv-tile:hover:not(:disabled) { transform: translateY(-2px); border-color: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 16%, transparent), 0 12px 28px color-mix(in srgb, var(--accent) 20%, transparent); }
+button.adv-tile:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+button.adv-tile:disabled { cursor: default; opacity: .55; }
+.adv-tile-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+.adv-tile-icon { display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; border-radius: 12px;
+  color: var(--si-sys-color-text-on-accent, var(--surface)); background: var(--accent);
+  box-shadow: 0 6px 16px color-mix(in srgb, var(--accent) 35%, transparent); }
+.adv-tile-chip { padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 600; white-space: nowrap; color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 10%, transparent); border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent); }
+.adv-tile-body { display: flex; flex-direction: column; gap: 4px; }
+.adv-tile-title { font-size: 16px; font-weight: 700; line-height: 1.2; color: var(--text-1); }
+.adv-tile-sub { font-size: 12px; line-height: 1.4; color: var(--text-2); }
+.adv-tile-cta { display: flex; align-items: center; justify-content: center; gap: 6px; height: 34px; padding: 0 10px; border-radius: 9px;
+  font-size: 13px; font-weight: 700; white-space: nowrap; color: var(--si-sys-color-text-on-accent, var(--surface)); background: var(--accent); }
+.adv-tile-cta svg { transition: transform .18s; }
+button.adv-tile:hover:not(:disabled) .adv-tile-cta { background: var(--accent-hover, var(--accent)); }
+button.adv-tile:hover:not(:disabled) .adv-tile-cta svg { transform: translateX(3px); }
+.adv-tile-cta .spinner { width: 12px; height: 12px; margin: 0; }
+/* Running: the same lit card, square at least, growing with its log. Clipped, it squeezed the bar to
+   nothing and cut the last line. */
+.adv-tile.running { gap: 0; overflow: visible; }
+.adv-tile.running > * { flex-shrink: 0; }
+.adv-run-hint { margin: 8px 0 0; font-size: 12px; line-height: 1.4; color: var(--text-2); }
+.adv-run-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+.adv-run-title { margin: 0; font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--text-2); }
+.adv-run-pct { font-size: 20px; font-weight: 700; color: var(--accent); font-variant-numeric: tabular-nums; }
+.adv-bar { height: 8px; border-radius: 999px; background: var(--chart-track); overflow: hidden; }
+.adv-bar > span { display: block; height: 100%; border-radius: inherit; background: var(--accent); transition: width .6s ease;
+  background-image: linear-gradient(90deg, transparent, color-mix(in srgb, var(--surface) 35%, transparent), transparent);
+  background-size: 200% 100%; animation: adv-flow 1.6s linear infinite; }
+@keyframes adv-flow { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+.adv-run-now { margin: 6px 0 10px; font-size: 11.5px; color: var(--text-2); font-variant-numeric: tabular-nums; }
+.adv-steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 7px; }
+.adv-steps li { display: grid; grid-template-columns: 16px minmax(0, 1fr); gap: 8px; align-items: start; font-size: 12px; line-height: 1.35;
+  color: var(--text-2); animation: adv-line-in .35s ease-out both; }
+.adv-steps li.running { color: var(--text-1); font-weight: 600; }
+.adv-step-mark { display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; margin-top: 1px; border-radius: 50%; }
+.adv-steps li.done .adv-step-mark { background: var(--accent); color: var(--si-sys-color-text-on-accent, var(--surface)); }
+.adv-step-mark .spinner { width: 12px; height: 12px; margin: 0; }
+@keyframes adv-line-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .adv-bar > span, .adv-steps li { animation: none; }
+  button.adv-tile, button.adv-tile:hover:not(:disabled), .adv-tile-cta svg { transition: none; transform: none; }
+  button.adv-tile:hover:not(:disabled) .adv-tile-cta svg { transform: none; }
+}
 .dialog-panel { min-width: 0; }
 .dialog-sub { margin: 0 0 12px; }
 
@@ -2022,6 +2093,11 @@ details.blind > summary { cursor: pointer; padding: 10px 14px; font-weight: 600;
   font-size: 12px; text-decoration: none; color: var(--text-1); background: var(--surface); border: 1px solid var(--border);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .zorro-links a:hover { border-color: var(--ai); }
+.zorro-db { margin: 8px 0 0; font-size: 12px; color: var(--text-2); }
+.zorro-db summary { cursor: pointer; color: var(--text-1); }
+.zorro-db p { margin: 4px 0 0; }
+.zorro-sql { display: block; margin-top: 4px; padding: 6px 8px; border-radius: 6px; background: var(--surface); border: 1px solid var(--border);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 11.5px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .zorro-link-n { display: inline-flex; align-items: center; justify-content: center; min-width: 16px; height: 16px; border-radius: 50%;
   font-size: 10px; font-weight: 700; background: color-mix(in srgb, var(--ai) 25%, transparent); }
 .zorro-typing { display: inline-flex; gap: 4px; align-self: flex-start; padding: 10px 12px; border-radius: 10px; background: var(--surface-2); }
@@ -2086,8 +2162,7 @@ details.blind > summary { cursor: pointer; padding: 10px 14px; font-weight: 600;
 /* The team is pushed left so the map gets the room; the detail opens between them. */
 .team-layout.with-map { grid-template-columns: minmax(0, 1fr) minmax(360px, 1.3fr); }
 /* Nothing open: the map takes the room the detail would. */
-.team-layout.with-map:not(.with-detail) .imap-grid { max-height: 440px; }
-.team-layout.with-map.with-detail { grid-template-columns: minmax(0, 1fr) minmax(220px, .7fr) minmax(320px, 1fr); }
+
 .team-main { min-width: 0; }
 /* People (TeamPeople.jsx): a strip of avatar tabs that scrolls sideways however many there are, and
    the chosen person's card at reading size — the wheel's "one at a time", for a team. */
@@ -2121,23 +2196,83 @@ details.blind > summary { cursor: pointer; padding: 10px 14px; font-weight: 600;
 .team-col-icon { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; border-radius: 5px;
   color: var(--accent); background: var(--accent-soft); }
 .team-col-label { order: 3; flex: 1 0 100%; min-width: 0; overflow-wrap: break-word; }
-.team-col-head .agent-dot { flex: none; margin-left: auto; }
 /* With an investor's detail open between team and map, four columns would be too narrow to read. */
-.team-layout.with-detail .team-cols { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+/* Beside the investor map the four cards sit two by two: wide enough for a name on the back, and
+   about as tall together as the map that now fills its column. */
+.team-layout.with-map .team-cols { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.flip-back .team-name { overflow-wrap: anywhere; }
+/* A column as a card that flips (TeamSection.jsx Column): both faces in one grid cell, so the card is
+   as tall as its longer face; the face turned away goes hidden half-way, when it is edge-on.
+   Each card wears its column's hue (--card): a tinted gradient, a faint dot grain and its icon as a
+   large watermark, and a closed card lifts a little under the pointer, the cue that it opens. The
+   product owner wanted a hint of a game card, kept professional: no shine and no glow. */
+.team-col.flip { padding: 0; border: 0; background: none; perspective: 1000px; display: grid; }
+.team-col.k-investor { --card: var(--card-investor); }
+.team-col.k-programme { --card: var(--card-programme); }
+.team-col.k-partner { --card: var(--card-partner); }
+.team-col.k-customer { --card: var(--card-customer); }
+.flip-inner { display: grid; transform-style: preserve-3d; }
+/* Open: the card lifts and swells as it turns, then settles with a small spring. Close: the same back. */
+.team-col.flipped .flip-inner { animation: card-open .72s cubic-bezier(.3, .7, .3, 1) both; }
+.team-col.unflipped .flip-inner { animation: card-close .72s cubic-bezier(.3, .7, .3, 1) both; }
+@keyframes card-open {
+  0% { transform: rotateY(0) scale(1); }
+  45% { transform: translateY(-6px) rotateY(96deg) scale(1.07); }
+  80% { transform: rotateY(188deg) scale(1.01); }
+  100% { transform: rotateY(180deg) scale(1); }
+}
+@keyframes card-close {
+  0% { transform: rotateY(180deg) scale(1); }
+  45% { transform: translateY(-6px) rotateY(84deg) scale(1.07); }
+  80% { transform: rotateY(-8deg) scale(1.01); }
+  100% { transform: rotateY(0) scale(1); }
+}
+.flip-face { grid-area: 1 / 1; min-width: 0; min-height: 120px; box-sizing: border-box; padding: 10px; border-radius: 12px;
+  border: 1px solid color-mix(in srgb, var(--card) 45%, var(--border));
+  background: linear-gradient(160deg, color-mix(in srgb, var(--card) 16%, var(--surface-2)), var(--surface-2) 70%);
+  backface-visibility: hidden; transition: visibility 0s .32s, box-shadow .2s, transform .2s; }
+.flip-back { transform: rotateY(180deg); visibility: hidden; }
+.team-col.flipped .flip-back { visibility: visible; }
+.team-col.flipped .flip-front { visibility: hidden; }
+.flip-front { position: relative; padding: 0; overflow: hidden; isolation: isolate;
+  background: radial-gradient(color-mix(in srgb, var(--card) 18%, transparent) 1px, transparent 1.4px) 0 0 / 14px 14px,
+    linear-gradient(150deg, color-mix(in srgb, var(--card) 22%, var(--surface-2)), color-mix(in srgb, var(--card) 5%, var(--surface-2)) 75%); }
+.team-col.flip:not(.flipped) .flip-front:hover { transform: translateY(-2px);
+  border-color: color-mix(in srgb, var(--card) 70%, var(--border)); }
+.flip-open { position: relative; z-index: 1; width: 100%; height: 100%; display: flex; flex-direction: column; align-items: center;
+  justify-content: center; gap: 10px; padding: 16px 10px; border: 0; border-radius: 12px; background: none; cursor: pointer; font: inherit;
+  color: var(--text-1); text-align: center; }
+.flip-open:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.flip-open .team-col-icon { width: 36px; height: 36px; border-radius: 9px; color: var(--text-1);
+  background: color-mix(in srgb, var(--card) 32%, var(--surface-2)); border: 1px solid color-mix(in srgb, var(--card) 40%, transparent); }
+.flip-mark { position: absolute; right: -14px; bottom: -18px; z-index: -1; color: var(--card); opacity: .09; transform: rotate(-14deg); }
+.flip-label { font-size: 14px; font-weight: 700; line-height: 1.3; overflow-wrap: break-word; }
+.flip-hint { padding: 1px 9px; border-radius: 999px; font-size: 10px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase;
+  color: var(--text-2); border: 1px solid color-mix(in srgb, var(--card) 40%, var(--border)); }
+/* The back keeps the hue as a band behind its heading, so an open card still says which column it is. */
+.flip-back { background: linear-gradient(180deg, color-mix(in srgb, var(--card) 22%, var(--surface-2)), var(--surface-2) 44px); }
+.flip-back .team-col-icon { color: var(--text-1); background: color-mix(in srgb, var(--card) 50%, var(--surface-2)); }
+.flip-close { flex: none; order: 2; margin-left: auto; display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px;
+  padding: 0; border: 0; border-radius: 50%; background: none; color: var(--text-2); cursor: pointer; }
+.flip-close:hover { color: var(--text-1); background: var(--surface); }
+@media (prefers-reduced-motion: reduce) {
+  .team-col.flipped .flip-inner { animation: none; transform: rotateY(180deg); }
+  .team-col.unflipped .flip-inner { animation: none; }
+  .flip-face { transition: none; }
+}
 .team-col-list { list-style: none; margin: 0; padding: 0 2px 0 0; display: grid; gap: 2px; max-height: 220px; overflow-y: auto; scrollbar-width: thin; }
-/* Each name sits on a fading underline and lights its left half on hover, like a key-metric row. */
+/* Each name sits on a fading underline and lights its left half on hover exactly as a Key metrics row
+   does (.fact-sheet .metric): the product owner wanted the two to read as one family. It marks the
+   row being read; it does not promise a click, so the cursor stays the default one. */
 .team-col-list li { position: relative; isolation: isolate; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 1px 0 2px;
   background: linear-gradient(90deg, var(--border), transparent 90%) left bottom / 100% 1px no-repeat; }
 .team-col-list li:last-child { background: none; }
-.team-col-list li::before { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: 4px; pointer-events: none; opacity: 0;
-  background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 22%, transparent), transparent 60%);
-  box-shadow: inset 2px 0 0 var(--accent); transition: opacity .2s; }
+.team-col-list li::before { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: var(--radius); pointer-events: none; opacity: 0;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 26%, transparent), transparent 55%);
+  box-shadow: inset 3px 0 0 var(--accent); transition: opacity .2s; }
 .team-col-list li:hover::before, .team-col-list li:focus-within::before { opacity: 1; }
-/* The whole highlighted row is the control, not only the words: a click beside a short name did nothing. */
-.team-pick { flex: 1 1 auto; min-width: 0; padding: 4px 6px; border: 1px solid transparent; border-radius: 6px; background: none; cursor: pointer; text-align: left;
-  font: inherit; font-size: 12px; line-height: 1.3; color: var(--text-1); overflow-wrap: break-word; max-width: 100%; }
-.team-pick.on { border-color: var(--ai); background: color-mix(in srgb, var(--ai) 14%, transparent); }
-.team-pick:focus-visible { outline: 2px solid var(--ai); outline-offset: 1px; }
+.team-name { flex: 1 1 auto; min-width: 0; padding: 4px 6px 4px 9px; font-size: 12px; line-height: 1.3; color: var(--text-1);
+  overflow-wrap: break-word; max-width: 100%; }
 .inv-chip { display: inline-flex; align-items: center; gap: 6px; }
 .inv-chip.on { border-color: var(--ai); background: color-mix(in srgb, var(--ai) 14%, var(--surface-2)); }
 .inv-pick { padding: 0; border: 0; background: none; font: inherit; color: var(--text-1); cursor: pointer; }
@@ -2145,22 +2280,22 @@ details.blind > summary { cursor: pointer; padding: 10px 14px; font-weight: 600;
 
 /* An agent's status: who is researching this, and when it last did. */
 .agent-line { display: inline-flex; align-items: center; gap: 4px; font-size: 11.5px; color: var(--text-2); white-space: nowrap; }
-.agent-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--brand-mint); }
-.agent-dot.busy { animation: zorro-dot 1s ease-in-out infinite; background: var(--ai); }
 
 /* The field's investors as a treemap (InvestorMap.jsx): tiles placed in percentages, shade by size. */
 .imap { min-width: 0; }
 .imap-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 10px; margin-bottom: 8px; }
 .imap-head h4 { margin: 0; font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--text-2); }
-.imap-grid { position: relative; list-style: none; margin: 0; padding: 0; aspect-ratio: 100 / 64; max-height: 340px; border-radius: 8px; overflow: hidden; }
+.imap-grid { position: relative; list-style: none; margin: 0; padding: 0; aspect-ratio: 100 / 64; border-radius: 8px; overflow: hidden; }
 .imap-tile { position: absolute; box-sizing: border-box; padding: 1.5px; }
-.imap-tile button { width: 100%; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
-  padding: 4px; border: 0; border-radius: 5px; cursor: pointer; text-align: center; font: inherit; color: var(--text-1); overflow: hidden;
+/* A tile's face: a button for the startup's own investors (they open a detail), plain for the rest. */
+.imap-face { box-sizing: border-box; width: 100%; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  padding: 4px; border: 0; border-radius: 5px; cursor: default; text-align: center; font: inherit; color: var(--text-1); overflow: hidden;
   background: color-mix(in srgb, var(--brand-teal) var(--imap-fill), var(--surface-2)); transition: filter .15s, box-shadow .15s; }
 /* The company's own backers in the "how" hue, which stays distinct from teal in both themes. */
-.imap-tile.ours button { background: color-mix(in srgb, var(--flow-how) var(--imap-fill), var(--surface-2)); }
-.imap-tile button:hover { filter: brightness(1.12); }
-.imap-tile.on button { box-shadow: inset 0 0 0 2px var(--text-1); }
+.imap-tile.ours .imap-face { background: color-mix(in srgb, var(--flow-how) var(--imap-fill), var(--surface-2)); }
+button.imap-face { cursor: pointer; }
+button.imap-face:hover { filter: brightness(1.12); }
+.imap-tile.on .imap-face { box-shadow: inset 0 0 0 2px var(--text-1); }
 /* Break between words, and hyphenate a long one, rather than "Europ / ean". */
 .imap-name { font-size: 12px; font-weight: 700; line-height: 1.2; overflow-wrap: break-word; hyphens: auto; }
 .imap-tile.small .imap-name { font-size: 10px; }
@@ -2169,35 +2304,29 @@ details.blind > summary { cursor: pointer; padding: 10px 14px; font-weight: 600;
 .imap-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin: 6px 0 0; font-size: 11.5px; color: var(--text-2); }
 .imap-key { display: inline-block; width: 10px; height: 10px; margin-left: 6px; border-radius: 2px; background: color-mix(in srgb, var(--brand-teal) 70%, var(--surface-2)); }
 .imap-key.ours { margin-left: 0; background: color-mix(in srgb, var(--flow-how) 70%, var(--surface-2)); }
-.imap-skel { aspect-ratio: 100 / 64; max-height: 280px; border-radius: 8px; background: var(--surface-2); animation: shim 1.2s infinite; }
+.imap-skel { aspect-ratio: 100 / 64; border-radius: 8px; background: var(--surface-2); animation: shim 1.2s infinite; }
 .imap-empty { margin: 0; font-size: 12.5px; }
 
-/* One investor, opened between the team and the map (InvestorDetail.jsx). */
-.inv-detail { min-width: 0; padding: 12px; border: 1px solid var(--ai); border-radius: 10px; background: var(--surface-2); animation: zorro-arrive .25s ease-out; }
-.inv-detail-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
-.inv-detail-head h4 { margin: 0; font-size: 15px; color: var(--text-1); }
-.inv-tag { display: inline-block; margin-top: 4px; padding: 1px 8px; border-radius: 999px; font-size: 11px; font-weight: 700;
-  color: var(--text-1); background: color-mix(in srgb, var(--ai) 20%, transparent); border: 1px solid color-mix(in srgb, var(--ai) 55%, transparent); }
-.inv-block { margin-top: 12px; }
-.inv-figure { margin: 2px 0; font-size: 18px; font-weight: 800; color: var(--text-1); }
-.inv-basis { margin: 0 0 4px; font-size: 12px; color: var(--text-2); }
-.inv-rounds { list-style: none; margin: 0 0 6px; padding: 0; display: grid; gap: 3px; font-size: 12.5px; color: var(--text-1); }
-.inv-lead { margin-left: 6px; padding: 0 6px; border-radius: 999px; font-size: 10px; font-weight: 700; text-transform: uppercase;
-  background: color-mix(in srgb, var(--ai) 20%, transparent); border: 1px solid color-mix(in srgb, var(--ai) 50%, transparent); }
-.inv-text { margin: 2px 0 0; font-size: 13px; line-height: 1.5; color: var(--text-1); }
 .refs { margin-left: 2px; font-size: 10px; }
 .refs a { margin-right: 2px; color: var(--text-3); text-decoration: none; }
 .refs a:hover { color: var(--accent); }
-.inv-facts { margin: 0; display: grid; gap: 6px; }
-.inv-facts div { display: grid; gap: 1px; }
-.inv-facts dt { font-size: 10.5px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--text-3); }
-.inv-facts dd { margin: 0; font-size: 12.5px; line-height: 1.4; color: var(--text-1); }
 
 /* ---------------- Zorro canvas (ZorroCanvas.jsx) ---------------- */
 .zc-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
 .zc-top h3 { margin: 0; }
-.zc-empty { margin: 0; font-size: 13px; line-height: 1.5; max-width: 72ch; }
-.zc-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(420px, 1fr)); gap: 12px; }
+.zc-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(520px, 1fr)); gap: 14px; }
+.zc-add { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; min-height: 220px;
+  padding: 24px; border: 2px dashed var(--border); border-radius: 12px; background: var(--surface-2); color: var(--text-2);
+  font: inherit; text-align: center; cursor: pointer; transition: border-color .15s, background-color .15s, box-shadow .15s, color .15s; }
+.zc-add-empty { width: 100%; min-height: 320px; }
+.zc-add-plus { display: inline-flex; align-items: center; justify-content: center; width: 56px; height: 56px; border-radius: 50%;
+  color: var(--ai); background: color-mix(in srgb, var(--ai) 14%, transparent); transition: transform .15s, background-color .15s; }
+.zc-add-title { font-size: 15px; font-weight: 600; color: var(--text-1); }
+.zc-add-hint { max-width: 60ch; font-size: 13px; line-height: 1.5; }
+.zc-add:hover, .zc-add:focus-visible { border-color: var(--ai); border-style: solid; color: var(--text-1);
+  background: color-mix(in srgb, var(--ai) 8%, var(--surface-2)); box-shadow: 0 0 0 4px color-mix(in srgb, var(--ai) 18%, transparent); outline: none; }
+.zc-add:hover .zc-add-plus, .zc-add:focus-visible .zc-add-plus { transform: scale(1.08); background: color-mix(in srgb, var(--ai) 26%, transparent); }
+@media (prefers-reduced-motion: reduce) { .zc-add, .zc-add-plus { transition: none; } .zc-add:hover .zc-add-plus { transform: none; } }
 .zc-card { min-width: 0; padding: 12px 14px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-2);
   animation: zorro-arrive .3s ease-out; }
 .zc-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
@@ -2271,24 +2400,16 @@ details.blind > summary { cursor: pointer; padding: 10px 14px; font-weight: 600;
 .zorro-email:hover { background: var(--surface); }
 
 /* ---------------- Basic / advanced search (SearchHome.jsx, profile/AdvancedSearch.jsx) ---------------- */
-/* The field (and the options menu it opens) stacks above the toggle below it: the menu used to open
-   underneath the toggle, and "Mass search" could not be clicked. */
+/* The field (and the options menu it opens) stacks above what follows it: the menu once opened
+   underneath the content below, and "Mass search" could not be clicked. */
 .search-hero-field { z-index: 2; }
-.search-depth { display: inline-flex; gap: 0; margin-top: 12px; border: 1px solid var(--border); border-radius: 999px; padding: 3px;
-  background: var(--surface-2); }
-.search-depth button { display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 6px 16px; border: 0; border-radius: 999px;
-  background: none; color: var(--text-2); font: inherit; cursor: pointer; }
-.search-depth button strong { font-size: 13px; }
-.search-depth button span { font-size: 11px; color: var(--text-3); }
-.search-depth button[aria-pressed="true"] { background: var(--surface); color: var(--text-1); box-shadow: inset 0 0 0 1px var(--accent); }
-.search-depth button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .advanced-search { max-width: 640px; margin: 24px auto; padding: 24px; text-align: center; border: 1px solid var(--border); border-radius: 12px;
   background: var(--surface-2); }
 .advanced-search h2 { margin: 0 0 8px; font-size: 18px; }
 .advanced-search p { margin: 0 0 16px; line-height: 1.5; }
-.advanced-search .advanced-run { position: static; height: 38px; }
-.inv-tagline { margin: 0; }
+.advanced-search .adv-run { max-width: 280px; margin: 0 auto; text-align: left; }
 /* A reviewer's own change to Team & ecosystem (TeamEdits.jsx): their yellow tag, a removal struck through. */
-.team-pick .team-mine { margin-left: 6px; vertical-align: 1px; }
-.team-pick.removed { text-decoration: line-through; color: var(--text-3); }
-.mine-note-head { display: flex; align-items: center; gap: 6px; margin: 0 0 4px; }
+.team-name .team-mine { margin-left: 6px; vertical-align: 1px; }
+.team-name.removed { text-decoration: line-through; color: var(--text-3); }
+.team-name[title] { cursor: help; }
+.team-col-list .mine-undo { flex: none; width: 20px; height: 20px; margin-left: 2px; }

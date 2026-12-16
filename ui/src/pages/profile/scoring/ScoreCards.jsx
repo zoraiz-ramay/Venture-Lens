@@ -25,13 +25,20 @@ function Card({ id, title, sub, onOpen, children }) {
 // A block the run has not produced yet says so, rather than drawing an empty chart.
 const notYet = (res, what) => <p className="muted" role="status">{res.streaming ? `${what} is being assessed…` : "Not assessed on this run."}</p>;
 
-export function FitCard({ res, onOpen }) {
+/* `routeAbove` (the Profile view's card) names the best route over the chart, as a plain bold word,
+   instead of a "Best route: …" line beside the title. */
+export function FitCard({ res, onOpen, id = "scoring-routes", routeAbove = false }) {
   const fit = res.assessment?.siemens_fit;
   const rows = pillarRows(res);
   const legacy = rows.every((r) => r.state === "legacy");
+  const sub = routeAbove ? null
+    : fit?.winner ? `Best route: ${fit.winner}${fit.partial ? " · partial" : ""}` : "Best of three routes, 0–100";
   return (
-    <Card id="scoring-routes" title="Siemens Fit" onOpen={onOpen}
-      sub={fit?.winner ? `Best route: ${fit.winner}${fit.partial ? " · partial" : ""}` : "Best of three routes, 0–100"}>
+    <Card id={id} title="Siemens Fit" onOpen={onOpen} sub={sub}>
+      {routeAbove && fit?.winner && (
+        <p className="fit-route"><strong>{fit.winner}</strong>
+          {fit.partial && <span className="muted"> partial</span>}</p>
+      )}
       {legacy ? <p className="muted" role="status">Legacy run: routes are assessed for a department.</p> : <div className="score-card-chart">
         <RingGauge value={fit?.score ?? null} size={104} color="var(--chart-fit)"
           sub={fit?.score != null ? "of 100" : res.streaming ? "pending" : "not assessed"}

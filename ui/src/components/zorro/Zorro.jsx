@@ -310,7 +310,8 @@ export function ZorroProvider({ runId, company, children }) {
       const r = await (chart ? api.ask(sent, runId, history, "zorro", chart.id) : api.ask(sent, runId, history, "zorro"));
       if (!live.current) return;
       setItems((m) => [...m, { role: "assistant", text: r.answer, provider: r.provider, evidence: r.evidence, saved: r.saved,
-        drawn: r.canvas_item?.title, undrawn: r.canvas_note, email: r.email && { to: "", ...r.email }, teamSaved: r.team_saved }]);
+        drawn: r.canvas_item?.title, undrawn: r.canvas_note, email: r.email && { to: "", ...r.email }, teamSaved: r.team_saved,
+        database: r.database }]);
       if (r.team) setTeam(r.team);
       if (r.email) setEmail({ to: "", ...r.email });
       if (r.fields) setFields(r.fields);

@@ -105,6 +105,9 @@ def search_web(row: pd.Series) -> dict:
             # Revenue is a quarter of the traction rubric (core/traction.py) and nothing searched
             # for it: the only revenue evidence was whatever a pricing page happened to say.
             "revenue_web": f"{company} revenue ARR annual turnover million",
+            # A startup selling hardware often has no published revenue but publishes pre-orders,
+            # an order backlog or units shipped — the sales a reviewer estimates revenue from.
+            "sales_web": f"{company} pre-orders orders backlog units sold shipped reservations purchase order",
         }
         if country:
             queries["country_vc_web"] = f"venture capital funding {country} startups 2025"

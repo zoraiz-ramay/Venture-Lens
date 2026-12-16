@@ -35,6 +35,9 @@ const ALL_VIEWS = [
     // summary and the old key facts (website, LinkedIn, Crunchbase, business model, group) are the
     // header's.
     sections: [
+      // Siemens Fit is the one part of Scoring & Fit a basic search also runs (core/pipeline.py),
+      // first in the top row, left of the figures.
+      { id: "profile-siemens-fit", label: "Siemens Fit" },
       { id: "profile-key-metrics", label: "Key metrics" },
       { id: "profile-how-it-works", label: "How this startup works" },
       { id: "profile-team-ecosystem", label: "Team & ecosystem" },

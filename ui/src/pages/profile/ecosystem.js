@@ -1,11 +1,5 @@
-/* The names in Team & ecosystem's columns, read off the run. Kept apart from the components so the
-   columns, the detail panel and their tests share one reading. */
-
-export const norm = (s) => String(s || "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
-
-export function findByName(rows, name) {
-  return (rows || []).find((r) => norm(r.name) === norm(name)) || null;
-}
+/* The names in Team & ecosystem's columns, read off the run. Kept apart from the component so the
+   column and its tests share one reading. */
 
 /* Reference customers: only accounts the research ties to this startup, never a split of free text.
    It used to fall back to the application form's "Reference customers" box cut on line breaks,

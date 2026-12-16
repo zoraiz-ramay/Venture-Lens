@@ -29,6 +29,12 @@ gap between the two across the corpus is the calibration signal.
   30 points for Tridiagonal while the gpt-6 models left it out. `text.is_revenue_estimate` (broker
   host, or estimate wording) now marks it `estimate` at extraction and again when traction is scored
   — recomputed on read, so `VERSION` v3 corrects stored runs. It is still shown, with its source.
+- **Sales a revenue can be estimated from are captured, never scored.** A hardware startup often
+  publishes pre-orders, a backlog or units shipped and no revenue. The same extraction call returns
+  them as `commercial.sales` (`sales_web` search; `profile._clean_sales`: verbatim quote, real
+  source, broker figures dropped, amount parsed in Python), carried forward like revenue. The
+  Revenue tile shows the first with an amount as "≈ amount · estimated from pre-orders, not
+  revenue" only when no revenue figure is evidenced; the Revenue division never reads it.
 - **Labelling a grounded customer "big name" is identifying, not evaluative** — the same kind of
   fact as a programme's prestige tier (`_grade_programs`). Whether a company is a customer at all
   stays with `_ground_customers`; the model may only label names already in that list, never add

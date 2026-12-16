@@ -14,6 +14,7 @@ import sys
 import pathlib
 import threading
 import time
+from datetime import datetime, timedelta, timezone
 
 # Ensure the project root is importable when launched as `uvicorn api.main:app`.
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
@@ -419,6 +420,9 @@ def _evaluation_cached(name, body, user):
         cached = workspace.private_latest(user.oid, name, "*", key)
     else:
         cached = store.latest_department_run(name, "*", key)
+    if cached and cached.get("depth") == "basic" and body.depth != "basic":
+        # A basic run holds Siemens Fit under the same key, but no total: never an advanced hit.
+        cached = None
     if cached is None and body.depth == "basic" and not tracxn_client_for(user):
         # A basic search is served by any fresh run of the company — an advanced one holds the same
         # profile and more. An advanced search is never served a basic run: it would have no score.
@@ -939,11 +943,21 @@ def _names_for(kind: str, res: dict, company: str) -> list[str]:
     return _relation_names(res, company) if kind == "relations" else _customer_names(res)
 
 
+_NOT_FOUND_RETRY = timedelta(days=1)
+
+
 def _researched(stored: dict, kind: str) -> set[str]:
-    """The names a stored answer covers: those it was asked about (``names``, kept since this was
-    added), else those it has rows for — a name researched and not found is not asked about again."""
-    names = stored.get("names") or [r.get("name") for r in stored.get(_NAMED[kind]) or []]
-    return {str(n).casefold() for n in names if n}
+    """The names a stored answer covers: those it has rows for, and those it was asked about
+    (``names``) without finding anything — but the latter only for a day. A programme the agent
+    once came back empty on used to stay empty for good, its detail showing nothing but a tag."""
+    rows = {str(r.get("name")).casefold() for r in stored.get(_NAMED[kind]) or [] if r.get("name")}
+    try:
+        age = datetime.now(timezone.utc) - datetime.fromisoformat(str(stored.get("stored_at") or ""))
+    except ValueError:
+        age = timedelta(0)            # no timestamp (a fresh answer, not yet stored): it is current
+    if age > _NOT_FOUND_RETRY:
+        return rows
+    return rows | {str(n).casefold() for n in stored.get("names") or [] if n}
 
 
 def _stored_answer(kind: str, res: dict, company: str) -> dict | None:
@@ -1221,8 +1235,9 @@ def _zorro_reply(out: dict, user: Principal, company: str, canvas_target: int | 
         out["saved"] = store.set_my_field(user.oid, company, **action)
         out["fields"] = store.list_my_fields(user.oid, company)
     # A table or chart goes on the reviewer's canvas only with the sources its reply cites: a figure
-    # drawn without one would be the one thing this app must never show.
-    sources = [e for e in out.get("evidence") or [] if str(e.get("url") or "").startswith("http")]
+    # drawn without one would be the one thing this app must never show. A row of the app's own
+    # databases is cited by its page in the app (core/db_search.cite_rows), which is a source too.
+    sources = [e for e in out.get("evidence") or [] if core.chat.citable(e.get("url"))]
     if canvas and company and sources:
         spec = {**canvas, "sources": sources[:6]}
         updated = store.update_canvas(user.oid, company, canvas_target, spec) if canvas_target else None
@@ -1326,9 +1341,12 @@ def ask(body: AskBody, user: Principal = Depends(current_user)) -> dict:
     private = tracxn is not None or (body.run_id is not None and body.run_id < 0)
     token = core.web.set_cache_private(True) if private else None
     try:
+        # Zorro may also query the shared research tables (read-only, through core/db_search.py's
+        # views); nothing a reviewer owns or did is readable there.
         out = core.chat_assistant(body.question, llm=llm, tracxn=tracxn, context_company=company,
                                   context_brief=brief, history=[t.model_dump() for t in body.history],
-                                  run_facts=facts, persona=body.persona)
+                                  run_facts=facts, persona=body.persona,
+                                  research_db=store.DB_PATH if body.persona == "zorro" else None)
     finally:
         if token is not None:
             core.web.reset_cache_private(token)

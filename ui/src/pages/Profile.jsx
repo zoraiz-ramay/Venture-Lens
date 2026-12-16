@@ -14,6 +14,7 @@ import HeaderLinks from "./profile/HeaderLinks.jsx";
 import ScoringTab from "./profile/scoring/ScoringTab.jsx";
 import MarketTab from "./profile/MarketTab.jsx";
 import AdvancedSearch from "./profile/AdvancedSearch.jsx";
+import AdvancedRun from "./profile/AdvancedRun.jsx";
 import EvidenceTab from "./profile/EvidenceTab.jsx";
 import { DEFAULT_VIEW, SCORING_ON_PROFILE, viewById } from "./profile/sections.js";
 import { dropFiller } from "./profile/text.js";
@@ -90,20 +91,28 @@ export default function Profile() {
     }
   };
 
-  // A basic run's Scoring & Fit and Market & Risk: the advanced search that fills them, on request.
+  /* A basic run's advanced search, on request. It runs as a job while the basic profile stays on
+     screen; its id rides in `?adv=` so a reload keeps showing its progress, and when it finishes the
+     page opens the advanced run in its place. */
   const [advancing, setAdvancing] = useState(false);
+  const advJobId = params.get("adv");
+  const advJob = research.jobs.find((j) => j.id === advJobId) || null;
   const runAdvanced = async () => {
     if (!res || advancing) return;
     setAdvancing(true);
     try {
       const [j] = await research.start({ names: [res.company], depth: "advanced" });
-      nav(`/startup/new?name=${encodeURIComponent(res.company)}&job=${j.id}&tab=${encodeURIComponent(tab)}`, { replace: true });
+      setParams((old) => { const next = new URLSearchParams(old); next.set("adv", j.id); return next; }, { replace: true });
     } catch (e) {
       setError(e.message);
     } finally {
       setAdvancing(false);
     }
   };
+  const advRunId = advJob?.result?.run_id;
+  useEffect(() => {
+    if (advRunId) nav(`/startup/${advRunId}?tab=${encodeURIComponent(tab)}`, { replace: true });
+  }, [advRunId]);               // eslint-disable-line react-hooks/exhaustive-deps
 
   const ageDays = (() => {
     const ts = res?.run_created_at;
@@ -264,12 +273,13 @@ export default function Profile() {
           Assistant button above opens the same conversation in the dock, from any view. */}
       {/* Zorro, the profile's helper: any view can hand him a figure or a sentence to look into. */}
       <ZorroProvider runId={runId} company={res.company}>
-      <ProfileLayout view={tab} onSelectView={selectView}>
+      <ProfileLayout view={tab} onSelectView={selectView}
+        railFooter={basic ? <AdvancedRun job={advJob} busy={advancing} disabled={Boolean(res.streaming)} onRun={runAdvanced} /> : null}>
         {/* A view whose branch of the pipeline is still running says so. Rendering its empty
             state instead would report an absence of findings for work that has not happened —
             the same mistake `employees_history_status` exists to prevent, one level up. */}
         {basic && (tab === "Scoring & Fit" || tab === "Market & Risk")
-          ? <AdvancedSearch view={tab} company={res.company} busy={advancing || Boolean(res.streaming)} onRun={runAdvanced} />
+          ? <AdvancedSearch view={tab} company={res.company} busy={advancing} disabled={Boolean(res.streaming)} job={advJob} onRun={runAdvanced} />
           : tab === "Scoring & Fit"
           ? (pending("score") ? <StillRunning what="Scoring and routing" />
             : <ScoringTab res={res} runId={runId} onRefresh={refreshData} onAssessment={(a) => setRes((old) => !old || (old.run_id && old.run_id !== runId) ? old : ({...old,

@@ -107,15 +107,31 @@ a flex "sidebar" row (`.profile-glance`) that wraps to full width when the hub's
 fits beside the sheet, and the hub itself falls back to a numbered column below 620px of its own
 width (a container query). Same cost as ScoreGrid: the two share a top, so the rail marks How this
 startup works while the pair is in view. Everything below them stays one column.
+Siemens Fit opens the row, left of the sheet (`ProfileFit.jsx`): Scoring & Fit's FitCard (the best
+route's 0–100 ring over a bar per route) stacked for the narrow box; it opens FitComparison. A donut
+of percentage shares was tried and dropped as confusing: the routes are alternatives, each 0–100.
 
 **Scoring & Fit is a rail view, between Profile and Market & Risk (`SCORING_IN_RAIL`).** The Profile
 view itself shows no scores (`SCORING_ON_PROFILE` stays false: no route pills, SFS badge,
-department line or "assessing…" in the header, no "x of 5 in the Market score" bands).
+department line or "assessing…" in the header, no "x of 5 in the Market score" bands) — with one
+exception: Siemens Fit (`ProfileFit.jsx`, `#profile-siemens-fit`), Scoring & Fit's own FitCard opening
+FitComparison in a popup, because a basic search assesses it too. A run without an assessment says
+"Not assessed on this run" rather than drawing empty routes.
 
-**Basic and advanced search.** Home offers Basic (default: the profile only) or Advanced (adds
-Scoring & Fit and Market & Risk); `research.start({depth})` → `/api/jobs` → `pipeline.evaluate(depth)`.
-On a basic run (`res.depth === "basic"`) those two views render `AdvancedSearch.jsx`, whose "Run
-advanced search" starts one for the company. Refresh data keeps the run's own depth.
+**Basic and advanced search.** Every home search is basic (no choice on the home page): the profile
+and its Siemens Fit; `research.start({depth})` → `/api/jobs` → `pipeline.evaluate(depth)`. A basic
+profile carries "Run advanced search" under its rail (`AdvancedRun.jsx`, `railFooter` of
+`ProfileLayout`, in a sticky `.profile-rail-col`), and Scoring & Fit / Market & Risk show the same
+control in `AdvancedSearch.jsx`. The advanced run is a job whose id rides in `?adv=`; the basic profile
+stays on screen with a progress bar and the agents' steps, read from the job's `partial` (a step is
+done when its part has landed — never from the clock), and the page opens the advanced run when it
+finishes. Refresh data keeps the run's own depth. The control is one square tile in the accent colour,
+the whole of it the button (`.adv-tile`, `aspect-ratio: 1`); clicked, the same square holds the run: the
+percentage, the bar, "Step n of 9", and a log written one line at a time, each step added as it
+finishes, in the order it finished (`useLog`; the branches are concurrent, so a fixed order put ticks
+under a step still running), with the step under way last. Steps not yet started are not listed. The
+running square grows with its log and never clips (`overflow: visible`: clipped, it squeezed the bar
+to nothing).
 
 **Header.** Name, stage, age and the whole summary (no More/Less: everything in the head is shown),
 then the old Key facts (`HeaderLinks.jsx`): the business model as its label only ("B2B" —
@@ -128,7 +144,7 @@ tables and charts a reviewer asked Zorro for, theirs alone (`store.my_canvas`), 
 spec validated by `core.chat.zorro_canvas` and kept only with the sources its reply cited. Bar and line
 charts are drawn here in iX's categorical order (`--canvas-s1..6`, six series at most): one y-axis,
 thin marks, recessive grid, a legend for two or more series, a tooltip per mark, and the numbers as
-a hidden table. An empty canvas offers Zorro's drawing questions (`canvasTopic`).
+a hidden table. The way in is one large dashed tile, the whole of it a button with a plus, lit on hover: "Customize your search with Zorro" (`AddTile`). Empty, it fills the canvas; with charts drawn it is the grid's last card, in the next empty spot (cards ≥ 520px, charts 280 units tall). It opens Zorro on `canvasTopic`'s six questions. Zorro's own opening (`generalTopic`) also offers six: three for the web (summary, competitors, market) and three for the app's databases, each naming its database so `zorro_wants_database` routes it there.
 
 **The Profile view says what the company is; the score is Scoring & Fit's alone.** No total, route
 verdict, top risk or next step on Profile (the old `DecisionCard` is gone). Each fact appears once:
@@ -167,32 +183,37 @@ run, never shown to anyone else, never read by scoring.
 the last heading in the chat rather than stacking one per click.
 
 The chat names no provider, except "Not checked against a source" for an answer from model memory,
-and shows only the links a reply cites (`citedSources`, max 3). The tether is re-read on every
+and shows only the links a reply cites (`citedSources`, max 3). An answer from the app's databases
+links each cited row to its page in the app and adds a folded "How Zorro searched the databases"
+(`DatabaseQuery` in `ZorroChat.jsx`: the SQL and any search by meaning). The tether is re-read on every
 scroll frame. His face (`ZorroBot.jsx`) is an SVG placeholder with four moods and pointer-following
 eyes; the Rive file will replace it on the same moods. Desktop only.
 
-**Team & ecosystem: team | detail | the sector's investor map.** On the left are the people
+**Team & ecosystem: team | the sector's investor map.** On the left are the people
 (`TeamPeople.jsx`: a strip of name tabs that scrolls sideways however many there are, and one card at
 reading size; no avatar) and four columns of names: Investors, Programmes and awards, Partners,
-Customers — no counts, each whole row a button, no "New" on a programme, and a programme's detail
-does not repeat its kind. Zorro can change them for the reviewer alone (`TeamEdits.jsx`,
-`store.my_team`): an addition or note carries a yellow tag, a removal stays struck through, and the
-item's detail shows the note and an undo. Each
-column scrolls on its own and carries no links. The columns go 2×2 while a detail is open. Picking
-any name, or a tile on the map, opens its detail between the columns and the map: `InvestorDetail`
-(the rounds behind its total, plus the investor profile) or `ProgrammeDetail`/`PartnerDetail`/
-`CustomerDetail` (`EcosystemDetail.jsx`). Sources there are superscript numbers (`SourceRefs.jsx`),
-each a link with the page's name as its tooltip, never "Source:" lines. Reference customers are the
-Customers column (`ecosystem.namedCustomers`); the customer agent (lookup `customers`) feeds their
-detail, and its state is the column's dot. On the right is the Team agent's treemap (`InvestorMap.jsx`,
-lookup `investor_industry`, `aspect-ratio` 100/64, at most 340px tall). The agent names the broader
-sector, finds its largest rounds, and adds the company's own from the funding lookup.
-`core/traction_lookup._aggregate` sums each investor's rounds, displayed in their own currency when
-they share one ($152M beside a "$152 million" round, never €131M) and "≈$" when they do not. The
-company's backers are always kept, in the `--flow-how` hue. Opening or closing a detail glides the columns and the map to their new boxes (`useGlide`, FLIP,
-off under reduced motion). The map carries no agent line or Refresh; its legend is "Backs <company> ·
-Others", and its tooltip says tiles are sized by the rounds backed. With nothing open it grows to
-440px.
+Customers — each a card that flips (`Column` in `TeamSection.jsx`): the front is the column's full
+name in its own `--card-*` hue with its icon as a faint watermark, lifting slightly on hover
+(no shine or glow: kept professional), the back its names; two by two beside the map. No counts, no
+"New" on a programme, no links. **A name is text: nothing opens from it.** Under the pointer a name's row lights up
+exactly like a Key metrics row (accent glow fading across, accent bar on the left), with the default cursor. Every name used to open a
+detail fed by its own agent — the ecosystem agent (lookup `relations`, re-asked as the team search
+added names) for programmes and partners, the customer agent (lookup `customers`) for customers, the
+funding lookup's investor profile for investors — and those agents ran on every profile for names a
+reviewer mostly never opened. The product owner dropped the details to save those model calls; do not
+bring a per-name detail or agent back. The API still serves `relations` and `customers` if asked; the
+UI never asks. Zorro can change the names for the reviewer alone (`TeamEdits.jsx`, `store.my_team`): an
+addition or note carries a yellow tag, a removal stays struck through, the note is the name's tooltip,
+and an undo button sits beside the name. Each column scrolls on its own. Reference customers are the
+Customers column (`ecosystem.namedCustomers`). On the right is the Team agent's treemap
+(`InvestorMap.jsx`, lookup `investor_industry`, `aspect-ratio` 100/64, filling its column's width); no
+tile opens anything, and each tile's amount is in its tooltip. The agent names the broader sector,
+finds its largest rounds, and adds the company's own from the stored funding lookup, which is why the
+section still asks for `funding` though it shows none of it. `core/traction_lookup._aggregate` sums
+each investor's rounds, displayed in their own currency when they share one ($152M beside a "$152
+million" round, never €131M) and "≈$" when they do not. The company's backers are always kept, in the
+`--flow-how` hue. The map carries no agent line or Refresh; its legend is "Backs <company> · Others",
+and its tooltip says tiles are sized by the rounds backed.
 
 **Profile header and signals.** The head carries no "Web-sourced" or "Works with Siemens" badge; the
 relationship is a Key facts row. Company signals match the company's name case-sensitively

@@ -11,26 +11,36 @@
 const QUOTE_MAX = 600;
 const clip = (t, n) => (t.length > n ? `${t.slice(0, n - 1).trimEnd()}…` : t);
 
+/* Six questions when Zorro opens: three he answers from the web (the startup, its competitors, its
+   market) and three from the app's own databases (core/db_search.py) — the applicants, the
+   Xcelerator sellers and the Siemens tools. Each database question names its database, which is
+   what routes it there (core/chat.py zorro_wants_database). */
 export function generalTopic(company) {
   const who = company || "this startup";
   return {
     kind: "general", title: `Ask about ${who}`,
-    suggestions: [`Summarise ${who} in three lines`, "What is missing from this profile?", "Who are its closest competitors?",
-      `Draft an email summarising ${who} for my team`],
+    suggestions: [`Summarise ${who} in three lines`, "Who are its closest competitors?",
+      `How big is ${who}'s market, and how fast is it growing?`,
+      `Which startups in our applications database are most like ${who}?`,
+      `Which Xcelerator sellers already offer something like ${who}?`,
+      `Which Siemens tools could ${who} build on?`],
     frame: (q) => q,
   };
 }
 
-/* The canvas: Zorro draws a table or a chart when asked (core/chat.py CANVAS), so these offer the
-   kinds of comparison a reviewer most often wants drawn. */
+/* The canvas: Zorro draws a table or a chart when asked (core/chat.py CANVAS). Its six questions mix
+   the comparisons a reviewer most often wants drawn with what the app's databases can lay out. */
 export function canvasTopic(company, sector) {
   const who = company || "this startup";
   const field = sector || "its industry";
   return {
-    kind: "canvas", title: "Draw on the canvas",
+    kind: "canvas", title: "Customize your search",
     suggestions: [`Compare ${who}'s funding with its closest competitors as a bar chart`,
       `A table of ${who}'s competitors: founded, headquarters and funding`,
-      `Chart the funding raised in ${field} by year`],
+      `Chart the funding raised in ${field} by year`,
+      `List the applicants in our database that work on ${field}`,
+      `Chart the funding of the applicants most like ${who}`,
+      `Which department needs could ${who} answer?`],
     frame: (q) => `${q} (for ${who}'s profile canvas)`,
   };
 }

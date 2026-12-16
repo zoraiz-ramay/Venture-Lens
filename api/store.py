@@ -1097,8 +1097,11 @@ def save_run(result: dict, aliases: Iterable[str] = ()) -> int:
              # An all-departments run is filed under "*", with the key covering every department;
              # result["department"] is only its recommended one.
              "*" if result.get("departments") else (result.get("department") or {}).get("id") or None,
-             (result.get("departments") or {}).get("assessment_key")
-             or (result.get("assessment") or {}).get("assessment_key") or None))
+             # A basic run carries Siemens Fit but no total: without a key it can never be the
+             # current assessment latest_department_run hands an advanced search.
+             None if result.get("depth") == "basic" else
+             ((result.get("departments") or {}).get("assessment_key")
+              or (result.get("assessment") or {}).get("assessment_key") or None)))
         run_id = int(cur.lastrowid)
         cid = _upsert_company(con, result, run_id)
         con.execute("UPDATE runs SET company_id=? WHERE id=?", (cid, run_id))

@@ -247,10 +247,28 @@ def test_a_basic_search_researches_the_profile_and_stops_before_any_scoring(offl
     basic = _run(df, tools, depth="basic", on_partial=lambda s, d: seen.append(s))
     assert basic["depth"] == "basic" and basic["found"] is True and basic["company"] == "Acme Vision"
     assert basic["profile"] and "deep_profile" in basic and "summary" in basic and basic["facts"]
-    for absent in ("score", "routing", "fit", "verification", "trend", "traction", "assessment"):
+    # Siemens Fit's tool match runs (the Profile view shows Siemens Fit); nothing that scores does.
+    assert "fit" in basic and "fit" in seen
+    for absent in ("score", "routing", "verification", "trend", "traction", "assessment"):
         assert absent not in basic
-    assert not {"score", "routing", "trend", "fit", "verification", "traction"} & set(seen)
+    assert not {"score", "routing", "trend", "verification", "traction"} & set(seen)
     advanced = _run(df, tools)
     assert "depth" not in advanced and {"score", "routing", "trend"} <= set(advanced)
     # The same profile either way: a basic search is the advanced one's first half, not another answer.
     assert basic["profile"] == advanced["profile"] and basic["deep_profile"] == advanced["deep_profile"]
+
+
+def test_a_basic_search_assesses_siemens_fit_for_every_department_but_no_total(offline):
+    df, tools = offline
+    deps = [{"id": "di", "label": "DI", "interests": [], "demo": True},
+            {"id": "si", "label": "SI", "interests": [], "demo": True}]
+    seen = []
+    basic = _run(df, tools, depth="basic", departments=deps, on_partial=lambda s, d: seen.append(s))
+    assert basic["depth"] == "basic"
+    a = basic["assessment"]
+    assert set(a["pillars"]) == {"Empower", "Connect", "Collaborate"}
+    assert [r["department"]["id"] for r in basic["departments"]["ranked"]] in (["di", "si"], ["si", "di"])
+    # Siemens Fit only: no Team & Ecosystem, no market, so no total and nothing for an advanced search.
+    assert a["team_ecosystem"] is None and a["total"] is None and "market" not in basic
+    assert not {"verification", "trend", "market", "team_ecosystem"} & set(seen)
+    assert {"assessment", "departments"} <= set(seen)

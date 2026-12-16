@@ -38,6 +38,8 @@ vi.mock("../api.js", () => ({
     assessRun: vi.fn(async () => ({score:{status:"unavailable"},department_fit:{status:"unavailable",message:"Assessment unavailable"}})),
     run: vi.fn(async () => RUN),
     job: vi.fn(),
+    runBusinessFlow: vi.fn(async () => ({ status: "ok", steps: [] })),
+    runLookup: vi.fn(async () => ({})),
     startJobs: vi.fn(async (body) => ({ jobs: body.names.map((n, i) => ({ id: `job-${i}`, kind: "evaluate", query: n, status: "queued", depth: body.depth })) })),
     evaluate: vi.fn(async () => RUN),
     audit: vi.fn(async () => ({ overrides: [] })),
@@ -446,10 +448,36 @@ describe("basic and advanced search", () => {
     const { api } = await import("../api.js");
     api.run.mockResolvedValueOnce(BASIC);
     await renderProfile("/startup/1?tab=Scoring%20%26%20Fit");
-    expect(await screen.findByRole("heading", { name: "Scoring & Fit needs an advanced search" })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Run advanced search" }));
+    const placeholder = (await screen.findByRole("heading", { name: "Scoring & Fit needs an advanced search" })).closest("section");
+    fireEvent.click(within(placeholder).getByRole("button", { name: "Run advanced search" }));
     await waitFor(() => expect(api.startJobs).toHaveBeenCalled());
     expect(api.startJobs.mock.calls.at(-1)[0]).toEqual(expect.objectContaining({ names: ["Phena"], depth: "advanced" }));
+  });
+
+  it("runs it from under the rail, shows its progress over the basic profile, then opens the result", async () => {
+    const { api } = await import("../api.js");
+    api.run.mockResolvedValueOnce(BASIC);
+    let reply = { id: "job-0", kind: "evaluate", query: "Phena", status: "running", depth: "advanced",
+      partial: { found: true, streaming: true, summary: "x", profile_researching: false, verification: {}, fit: {} } };
+    api.job.mockImplementation(async () => reply);
+    try {
+      await renderProfile("/startup/1");
+      const column = (await screen.findByRole("navigation", { name: "Profile navigation" })).parentElement;
+      fireEvent.click(within(column).getByRole("button", { name: "Run advanced search" }));
+      await waitFor(() => expect(api.startJobs.mock.calls.at(-1)[0]).toEqual(expect.objectContaining({ depth: "advanced" })));
+      // Three of the nine steps have landed: research, the claim checks and the tool match.
+      const bar = await within(column).findByRole("progressbar", { name: "Advanced search progress" }, { timeout: 4000 });
+      await waitFor(() => expect(bar).toHaveAttribute("aria-valuenow", "33"), { timeout: 4000 });
+      expect(within(column).getByRole("status")).toHaveTextContent("Step 4 of 9");
+      const log = within(within(column).getByRole("list", { name: "What the agents are doing" })).getAllByRole("listitem");
+      expect(log.at(-1)).toHaveTextContent("Analysing the market: trend, size and competitors… (in progress)");
+      expect(screen.getByRole("heading", { level: 1, name: "Phena" })).toBeInTheDocument();      // the basic profile stays
+      api.run.mockResolvedValueOnce({ ...RUN, company: "Phena", run_id: 2 });
+      reply = { ...reply, status: "complete", partial: null, result: { run_id: 2 } };
+      await waitFor(() => expect(api.run).toHaveBeenLastCalledWith(2), { timeout: 4000 });
+    } finally {
+      api.job.mockReset();
+    }
   });
 
   it("asks for the advanced search in Market & Risk too, and shows the whole summary with no More", async () => {

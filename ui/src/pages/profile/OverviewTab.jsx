@@ -9,6 +9,7 @@ import WebSourced from "./WebSourced.jsx";
 import BusinessFlow from "./BusinessFlow.jsx";
 import { CompanySignals } from "./MarketSignals.jsx";
 import TeamSection from "./TeamSection.jsx";
+import ProfileFit from "./ProfileFit.jsx";
 import ZorroCanvas from "./ZorroCanvas.jsx";
 import { formatMoney } from "./scoring/presentation.js";
 import { bandConflict, fundingHeadline } from "./text.js";
@@ -52,7 +53,14 @@ function LinkedInBand({ headcount, band, source }) {
    link; a sourced mention without an amount says so, and nothing sourced is an em dash. */
 const BASIS = { arr: "ARR", mrr: "MRR × 12" };
 
-function RevenueMetric({ division: d }) {
+/* Sales a revenue can be estimated from when none is published (core/profile._clean_sales):
+   pre-orders, backlog, units sold… each a verbatim, sourced quote. Without a revenue figure the
+   first one with an amount stands in on the tile as "≈ amount", labelled for what it is — an
+   estimate from pre-orders, not revenue — and the traction score never reads it. */
+const SALES = { preorders: "pre-orders", reservations: "reservations", backlog: "order backlog", orders: "orders",
+  units_sold: "units sold", purchase_order: "purchase orders", loi: "letters of intent" };
+
+function RevenueMetric({ division: d, sales = [] }) {
   let value = "—", note = "";
   if (d?.status === "evidenced") {
     value = d.value_eur != null ? formatMoney(d.value_eur) : "—";
@@ -62,9 +70,16 @@ function RevenueMetric({ division: d }) {
   } else if (d?.source_url) {
     note = "mentioned, no figure";
   }
+  const revenue = d?.status === "evidenced";
+  const lead = !revenue ? sales.find((s) => s.amount) : null;
+  if (lead) value = `≈ ${lead.amount}`;
   return (
-    <Fact icon={iconBarchart} label="Revenue" title={d?.value || ""} value={value}>
-      {d?.source_url && <dd className="s">{note && `${note} · `}<ExtLink href={d.source_url}>source</ExtLink></dd>}
+    <Fact icon={iconBarchart} label="Revenue" title={lead?.quote || d?.value || ""} value={value}>
+      {lead && <dd className="s">estimated from {SALES[lead.kind] || "sales"}, not revenue · <ExtLink href={lead.source_url}>source</ExtLink></dd>}
+      {!lead && d?.source_url && <dd className="s">{note && `${note} · `}<ExtLink href={d.source_url}>source</ExtLink></dd>}
+      {!revenue && sales.filter((s) => s !== lead).map((s) => (
+        <dd key={s.quote} className="s" title={s.quote}>{SALES[s.kind] || "sales"}: {s.amount || "reported"} · <ExtLink href={s.source_url}>source</ExtLink></dd>
+      ))}
     </Fact>
   );
 }
@@ -127,7 +142,8 @@ function FactSheet({ res }) {
         <Fact icon={iconCoins} label="Funding" title={p.funding || ""}
           value={<>{funding.headline || "—"}{p.funding && <> <WebSourced src={psrc.funding} field="funding" /></>}
             {funding.detail && <> <HelpTip id="metric-funding-detail" label="More about funding" text={funding.detail} /></>}</>} />
-        <RevenueMetric division={(res.traction?.divisions || []).find((d) => d.id === "revenue")} />
+        <RevenueMetric division={(res.traction?.divisions || []).find((d) => d.id === "revenue")}
+          sales={dp.commercial?.sales || []} />
         <Fact icon={iconLocation} label="Location" title={p.hq || ""}
           value={<>{p.hq || "—"}{p.hq && <> <WebSourced src={psrc.hq} field="location" /></>}</>} />
       </dl>
@@ -154,6 +170,7 @@ export default function OverviewTab({ res, onOpenView }) {
   return (
     <>
       <div className="profile-glance">
+        <ProfileFit res={res} />
         <FactSheet res={res} />
         <BusinessFlow res={res} />
       </div>

@@ -234,6 +234,12 @@ export async function stubEvaluation(page) {
     route.fulfill({ json: { ...RUN_FIXTURE, cached: false, run_id: 1 } }));
   await page.route("**/api/runs/1", (route) => route.fulfill({ json: RUN_FIXTURE }));
   await page.route("**/api/runs/*/audit", (route) => route.fulfill({ json: { overrides: [] } }));
+  // The reviewer's own Zorro changes are keyed by company, so the backend would hand back whatever
+  // the dev database holds for the fixture's company — a chart drawn while trying the app made the
+  // layout tests depend on the machine. The fixture reviewer has made none.
+  await page.route("**/api/runs/1/canvas", (route) => route.fulfill({ json: { items: [] } }));
+  await page.route("**/api/runs/1/my-team", (route) => route.fulfill({ json: { team: [] } }));
+  await page.route("**/api/runs/1/my-fields", (route) => route.fulfill({ json: { fields: [] } }));
   await page.route("**/api/ask", (route) =>
     route.fulfill({ json: { answer: "Stubbed answer.", evidence: [], source: "AI" } }));
 }

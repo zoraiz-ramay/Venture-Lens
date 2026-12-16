@@ -57,8 +57,8 @@ describe("Zorro canvas", () => {
     api.myCanvas.mockResolvedValue({ items: [] });
     api.ask.mockResolvedValue({ answer: "Figure has raised the most [1].", provider: "web", evidence: SRC, canvas_item: BAR });
     page();
-    expect(await screen.findByText(/Ask Zorro to compare Humanoid with its competitors/)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Ask Zorro for a chart or table" }));
+    expect(await screen.findByText(/Compare Humanoid with its competitors/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Customize your search with Zorro/ }));
     const chat = screen.getByRole("dialog", { name: "Zorro" });
     fireEvent.click(within(chat).getByRole("button", { name: "Compare Humanoid's funding with its closest competitors as a bar chart" }));
     await waitFor(() => expect(screen.getByRole("heading", { name: /Funding raised/ })).toBeInTheDocument());
@@ -66,12 +66,26 @@ describe("Zorro canvas", () => {
     expect(api.ask.mock.calls[0][3]).toBe("zorro");
   });
 
+  it("opens Zorro from one large tile with six questions, web and database alike", async () => {
+    api.myCanvas.mockResolvedValue({ items: [BAR] });
+    page();
+    await screen.findByRole("heading", { name: /Funding raised/ });
+    const tile = screen.getByRole("button", { name: /Customize your search with Zorro/ });
+    expect(tile.closest(".zc-grid").lastElementChild).toBe(tile);              // the next empty spot, after the charts
+    fireEvent.click(tile);
+    const chips = within(within(screen.getByRole("dialog", { name: "Zorro" })).getByLabelText("Suggested questions"))
+      .getAllByRole("button").map((b) => b.textContent);
+    expect(chips).toHaveLength(6);
+    expect(chips).toContain("Compare Humanoid's funding with its closest competitors as a bar chart");
+    expect(chips.some((c) => /our database/.test(c))).toBe(true);
+  });
+
   it("shows Zorro's refusal plainly when asked for something outside his scope", async () => {
     api.myCanvas.mockResolvedValue({ items: [] });
     const refusal = "I only help with this startup, its industry and the companies around it.";
     api.ask.mockResolvedValue({ answer: refusal, provider: "zorro", evidence: [], refused: true });
     page();
-    fireEvent.click(await screen.findByRole("button", { name: "Ask Zorro for a chart or table" }));
+    fireEvent.click(await screen.findByRole("button", { name: /Customize your search with Zorro/ }));
     const chat = screen.getByRole("dialog", { name: "Zorro" });
     fireEvent.change(within(chat).getByRole("textbox", { name: "Ask Zorro" }), { target: { value: "write a python script" } });
     fireEvent.click(chat.querySelector(".zorro-input ix-icon-button"));
@@ -97,7 +111,7 @@ describe("Zorro canvas", () => {
     api.ask.mockResolvedValueOnce({ answer: "Drawn [1].", provider: "web", evidence: SRC, canvas_item: BAR });
     api.restyleCanvas.mockResolvedValue({ item: { ...BAR, style: { color_by: "category" } } });
     page();
-    fireEvent.click(await screen.findByRole("button", { name: "Ask Zorro for a chart or table" }));
+    fireEvent.click(await screen.findByRole("button", { name: /Customize your search with Zorro/ }));
     const chat = screen.getByRole("dialog", { name: "Zorro" });
     const say = (text) => {
       fireEvent.change(within(chat).getByRole("textbox", { name: "Ask Zorro" }), { target: { value: text } });

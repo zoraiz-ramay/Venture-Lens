@@ -392,3 +392,17 @@ def test_a_programme_found_after_the_first_research_is_researched_on_its_own(mon
     assert asked == [["Inc. Best in Business"]]                     # only the new one
     assert [r["name"] for r in out["relations"]] == ["STARTUP AUTOBAHN", "Inc. Best in Business"]
     assert "inc. best in business" in store.latest_enrichment("Prog GmbH", "relations")["names"]
+
+
+def test_a_name_researched_and_not_found_is_asked_again_once_the_answer_is_a_day_old():
+    """It used to be covered for good, so a programme the agent once came back empty on showed an
+    empty detail for ever. For a day it is covered (no re-asking on every open); after that it is
+    asked about again. A name the answer has a row for stays covered."""
+    from datetime import datetime, timedelta, timezone
+    from api import main
+    stored = {"names": ["startup autobahn", "sap"], "relations": [{"name": "STARTUP AUTOBAHN"}]}
+    fresh = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    old = (datetime.now(timezone.utc) - timedelta(days=2)).isoformat(timespec="seconds")
+    assert main._researched({**stored, "stored_at": fresh}, "relations") == {"startup autobahn", "sap"}
+    assert main._researched({**stored, "stored_at": old}, "relations") == {"startup autobahn"}
+    assert main._researched(stored, "relations") == {"startup autobahn", "sap"}      # an answer not yet stored

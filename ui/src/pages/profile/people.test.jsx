@@ -1,4 +1,7 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render as rtlRender, screen } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
+// The Profile view's Siemens Fit box reads the router (?pillar=), as the real page always has one.
+const render = (ui, options) => rtlRender(ui, { wrapper: MemoryRouter, ...options });
 import { describe, expect, it, vi } from "vitest";
 
 /**

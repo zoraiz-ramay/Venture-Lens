@@ -1,5 +1,8 @@
 import { describe, it, expect, vi } from "vitest";
-import { fireEvent, getNodeText, render, screen, within } from "@testing-library/react";
+import { fireEvent, getNodeText, render as rtlRender, screen, within } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
+// The Profile view's Siemens Fit box reads the router (?pillar=), as the real page always has one.
+const render = (ui, options) => rtlRender(ui, { wrapper: MemoryRouter, ...options });
 
 /* The profile streams in before its research finishes, so an empty section can mean "not found
    yet". These pin that the page only states a finding once the finished profile has arrived. */

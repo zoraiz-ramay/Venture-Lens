@@ -1,6 +1,8 @@
 ---
 paths:
   - "core/chat.py"
+  - "core/db_search.py"
+  - "tests/test_db_search.py"
   - "core/llm.py"
   - "core/tracxn.py"
   - "api/tracxn.py"
@@ -42,10 +44,42 @@ be checked from outside the Siemens network; if it is missing, answers degrade t
 system prompt (`_ZORRO_SYSTEM`). He skips the run-facts step and always goes to Tracxn or the web,
 with the run's headline facts as context. Asked "how does this work in practice?", the run-facts
 step answered by quoting the sentence's own source. He keeps to three lines, cites at most three
-sources and writes no reference list. He may give a figure that is only estimated (preorders, a
+sources and writes no reference list. A set of items (startups, competitors, investors, tools…) is a bullet list, one item per line, which may run past three lines; a table only when asked for or when items are compared across two or more figures. He may give a figure that is only estimated (preorders, a
 press estimate) because he works for the one reviewer asking, but the line must carry a
 `ZORRO_LABELS` word and say what it rests on, and a figure no source states is still forbidden.
 His turns are not written to the reviewer's assistant thread.
+
+**Zorro answers from the app's own databases first, when asked about them** (`core/db_search.py`).
+`zorro_wants_database` decides in Python, before any call, from the words a reviewer uses for what the
+app holds (the Databases page's names, "applicants", "we evaluated"; the previous user turn counts, so
+a follow-up stays on them); every other question goes to Tracxn/the web exactly as before, with no
+extra call. A matching question gets one non-thinking **plan** call (JSON: optional `semantic` lookups +
+one `sql`), the query runs, one **repair** call follows only on an error or an empty result, and one
+**answer** call reads the rows (`D1…`, ≤ 40, cells cut to 300 chars) and cites them as `[D#]`, renumbered
+to `[1]…`. Semantic lookups go through the catalogs' existing vector indexes (`tool_search`, fused with
+words; words alone when no index/embedding, and the trace says so) and land in `semantic_hits(tbl, id,
+rank)` for the SQL to join. They are ranked, not filtered, and the answer prompt makes the model judge
+each row's fit; that is the semantic reasoning. The plan saying `{"web": true}`, an answer citing no
+row, or a `SEARCH:` reply falls through to Tracxn/the web with a note. An empty result after the repair
+is answered deterministically ("No entry in … matches that"), cited to the database tab, with the SQL
+shown. The reply carries `database: {sql, semantic, tables, rows, truncated}`, which the chat shows
+folded as "How Zorro searched the databases".
+
+What SQL may read is **enforced by SQLite, not the prompt**: each query gets a private in-memory copy
+of the four catalogs (`applications`, `tools`, `xcelerator_sellers`, `department_needs`, plus `tags`
+for list columns), with `runs.db` attached `mode=ro` and exposed only through the temp views in
+`RESEARCH_VIEWS` (companies, evaluations, investors, funding rounds, headcounts, people, programmes,
+reference customers, market signals, tool matches, assessment criteria, evidence facts; no
+`result_json`). The authorizer allows SELECT and reads of those alone: no writes, PRAGMA, ATTACH,
+`sqlite_master`, and no reviewer's or auth table (`my_*`, `chat_threads`, `private_*`, `searches`,
+`sessions`, `overrides`, `partner_*`, `admins`, `saved_views`, `web_cache`, `llm_calls`). Plus
+`query_only`, a 2 s budget and a 40-row cap. **Add a research table only as a view, and never one that
+records a reviewer.** Each row is cited where a reviewer can check it: a catalog id → its entry on
+`/explore?db=…&q=…`, a research row → the `source_url`/`sources` stored with it, else `/startup/{run}`,
+an aggregate → the database tab. `core.chat.citable` accepts these in-app links, so a chart drawn from
+rows keeps its sources, and an email names them ("Venture Lens databases") rather than linking. Asked to
+"write a SQL query for the applicants…", Zorro runs it rather than refusing it as code; a request that
+names no database, or asks for any other language, is still refused.
 
 **Zorro's scope and canvas.** He answers only about the startup, its industry, market, competitors,
 investors, customers, partners and technology. `zorro_out_of_scope` refuses an obvious code request

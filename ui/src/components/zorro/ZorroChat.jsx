@@ -29,6 +29,26 @@ function Saved({ saved }) {
   );
 }
 
+const TABLE_LABELS = { applications: "startup applications", tools: "Siemens tools",
+  xcelerator_sellers: "Xcelerator sellers", department_needs: "department needs" };
+
+/* An answer from the app's own databases (core/db_search.py) shows how its rows were found: the
+   SQL Zorro ran and any search by meaning. Closed by default; it is there for the reviewer who wants
+   to check a list before trusting it, or to see why something is missing from it. */
+function DatabaseQuery({ db }) {
+  return (
+    <details className="zorro-db">
+      <summary>How Zorro searched the databases</summary>
+      {db.semantic.map((s, i) => (
+        <p key={i}>Closest in meaning among {TABLE_LABELS[s.table] || s.table}: “{s.query}”
+          {s.method === "words" && " (matched by words: search by meaning is not available here)"}</p>
+      ))}
+      <code className="zorro-sql">{db.sql}</code>
+      {db.truncated && <p>More rows matched; Zorro read the first {db.rows}.</p>}
+    </details>
+  );
+}
+
 function Reply({ m, onEmail }) {
   const links = citedSources(m.text, m.evidence);
   return (
@@ -43,6 +63,7 @@ function Reply({ m, onEmail }) {
           ))}
         </ul>
       )}
+      {m.database?.sql && <DatabaseQuery db={m.database} />}
       {m.saved && <Saved saved={m.saved} />}
       {m.teamSaved && (
         <p className="zorro-saved" role="status">Saved to your Team &amp; ecosystem: <strong>{m.teamSaved.name}</strong>

@@ -9,6 +9,7 @@ vi.mock("../../api.js", () => ({ api: { runLookup: vi.fn(), ask: vi.fn(), myFiel
 import { api } from "../../api.js";
 import { ZorroProvider } from "../../components/zorro/Zorro.jsx";
 import TeamSection from "./TeamSection.jsx";
+import { listed } from "./teamTest.js";
 
 const RUN = { run_id: 7701, company: "Humanoid", trend: { niche: "humanoid robotics" },
   deep_profile: { founders: [], programs: [{ name: "STARTUP AUTOBAHN" }], commercial: { investors: [{ name: "Bosch" }, { name: "SAP" }] } } };
@@ -32,23 +33,22 @@ describe("the reviewer's own Team & ecosystem", () => {
   it("adds, removes and annotates names in their view, each marked as theirs", async () => {
     page();
     const programmes = screen.getByRole("region", { name: "Programmes and awards" });
-    expect(await within(programmes).findByRole("button", { name: /Y Combinator W26/ })).toHaveTextContent("Added by you");
-    expect(within(programmes).getByRole("button", { name: /STARTUP AUTOBAHN/ })).toHaveTextContent("Your note");
-    const sap = within(screen.getByRole("region", { name: "Investors" })).getByRole("button", { name: /SAP/ });
+    expect(await listed(/Y Combinator W26/, within(programmes))).toHaveTextContent("Added by you");
+    // A note has no detail to open: it is the name's tooltip.
+    const autobahn = await listed(/STARTUP AUTOBAHN/, within(programmes));
+    expect(autobahn).toHaveTextContent("Your note");
+    expect(autobahn).toHaveAttribute("title", "Your note: Showed HMND 01 at the 2025 expo.");
+    const sap = await listed(/SAP/, within(screen.getByRole("region", { name: "Investors" })));
     expect(sap).toHaveTextContent("Removed by you");
     expect(sap).toHaveClass("removed");
-
-    fireEvent.click(within(programmes).getByRole("button", { name: /STARTUP AUTOBAHN/ }));
-    const detail = screen.getByRole("complementary", { name: "STARTUP AUTOBAHN" });
-    expect(detail).toHaveTextContent("Showed HMND 01 at the 2025 expo.");
   });
 
-  it("undoes a change from its detail", async () => {
+  it("undoes a change from beside the name", async () => {
     page();
-    fireEvent.click(await within(screen.getByRole("region", { name: "Investors" })).findByRole("button", { name: /SAP/ }));
-    fireEvent.click(screen.getByRole("button", { name: "Undo your change to SAP" }));
+    const investors = screen.getByRole("region", { name: "Investors" });
+    await listed(/SAP/, within(investors));
+    fireEvent.click(within(investors).getByRole("button", { name: "Undo your change to SAP" }));
     expect(api.clearMyTeam).toHaveBeenCalledWith(7701, "investors", "SAP");
-    await waitFor(() => expect(within(screen.getByRole("region", { name: "Investors" })).getByRole("button", { name: /SAP/ }))
-      .not.toHaveTextContent("Removed by you"));
+    await waitFor(() => expect(within(investors).getByText(/SAP/, { selector: ".team-name" })).not.toHaveTextContent("Removed by you"));
   });
 });

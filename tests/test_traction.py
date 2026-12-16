@@ -629,3 +629,25 @@ def test_a_company_stated_revenue_still_scores():
     out = _clean_revenue({"status": "amount", "quote": quote, "metric": "revenue",
                           "source_url": "https://acme.example/press"}, quote)
     assert out["metric"] == "revenue" and _revenue({"revenue": out})["points"] == 30
+
+
+def test_sales_a_revenue_could_be_estimated_from_are_kept_only_verbatim_and_sourced():
+    """Pre-orders, backlog and units sold are captured beside revenue, by the same rule: the words
+    must appear in the evidence, carry a real source, and the amount is parsed here — never the
+    model's. A broker's modelled figure is dropped, as it is for revenue."""
+    from core.profile import _clean_sales
+    corpus = ("Acme has over 1,000 pre-orders worth $12 million. It shipped 40 units to date. "
+              "Growjo estimates Acme's revenue at $5M.")
+    out = _clean_sales([
+        {"kind": "preorders", "quote": "over 1,000 pre-orders worth $12 million", "source_url": "https://acme.test/news"},
+        {"kind": "units sold", "quote": "shipped 40 units to date", "source_url": "https://acme.test/blog"},
+        {"kind": "orders", "quote": "a backlog of $90 million in orders", "source_url": "https://acme.test/x"},    # not in the evidence
+        {"kind": "preorders", "quote": "over 1,000 pre-orders worth $12 million", "source_url": ""},           # no source
+        {"kind": "backlog", "quote": "Growjo estimates Acme's revenue at $5M", "source_url": "https://growjo.com/acme"},
+        {"kind": "rumours", "quote": "It shipped 40 units to date", "source_url": "https://acme.test/c"},       # unknown kind
+    ], corpus)
+    assert out == [
+        {"kind": "preorders", "quote": "over 1,000 pre-orders worth $12 million", "amount": "$12 million",
+         "source_url": "https://acme.test/news"},
+        {"kind": "units_sold", "quote": "shipped 40 units to date", "amount": "", "source_url": "https://acme.test/blog"},
+    ]

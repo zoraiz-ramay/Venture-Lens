@@ -3,12 +3,13 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 /* Founders and external validation are searched once and reused; the section's own Refresh is
    where they are searched again, and what it adds is marked. On the left the people and four columns
-   of names; on the right the Team agent's map; any name opens its detail between them, its sources
-   as numbers rather than links. */
+   of names; on the right the Team agent's map. A name opens nothing, and no agent researches the
+   names one by one: those details, and the model calls behind them, were dropped. */
 vi.mock("../../api.js", () => ({ api: { runLookup: vi.fn() } }));
 
 import { api } from "../../api.js";
 import TeamSection from "./TeamSection.jsx";
+import { listed } from "./teamTest.js";
 import { amountMillions, squarify, tileValues } from "./InvestorMap.jsx";
 
 const ADA = { name: "Ada Lovelace", role: "CEO", source_url: "https://ada.test" };
@@ -48,7 +49,7 @@ describe("TeamSection", () => {
     expect(api.runLookup).toHaveBeenCalledWith(7501, "team", false);
     resolve({ founders: [ADA], advisors: [], key_team: [], programs: [],
       investors: [{ name: "Point Nine", source_url: "https://p9.test" }], retrieved_at: "2026-10-08T10:00:00+00:00", from_store: true });
-    expect(await screen.findByRole("button", { name: "Point Nine" })).toBeInTheDocument();
+    expect(await listed("Point Nine")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Refresh" })).toBeNull();          // no Refresh over the map
   });
 
@@ -99,65 +100,30 @@ describe("TeamSection", () => {
       investors: [{ name: "Bosch", source_url: "https://b.test" }, { name: "Point Nine" }],
       partners: [{ name: "TUM", type: "research", source_url: "https://tum.test" }] }] });
     render(<TeamSection res={{ ...RUN, run_id: 7509, deep_profile: { ...RUN.deep_profile, reference_customers: ["Schaeffler"] } }} />);
-    await screen.findByRole("button", { name: "Point Nine" });
-    const cols = [...document.querySelectorAll(".team-col")].map((c) => [c.getAttribute("aria-label"), c.querySelectorAll(".team-pick").length]);
+    await screen.findByText("Point Nine", { selector: ".team-name" });
+    // Each column's card shows its full name until it is turned over.
+    expect(screen.getAllByRole("button", { name: /^Show / }).map((b) => b.querySelector(".flip-label").textContent))
+      .toEqual(["Investors", "Programmes and awards", "Partners", "Customers"]);
+    const cols = [...document.querySelectorAll(".team-col")].map((c) => [c.getAttribute("aria-label"), c.querySelectorAll(".team-name").length]);
     expect(cols).toEqual([["Investors", 2], ["Programmes and awards", 1], ["Partners", 1], ["Customers", 1]]);
     expect(document.querySelector(".team-cols").querySelectorAll("a")).toHaveLength(0);
     expect(document.querySelector(".team-count")).toBeNull();
   });
 
-  it("opens a programme, a partner or a customer in the middle, its sources as numbers", async () => {
-    lookups({ team: [{ founders: [], programs: [{ name: "Xcelerator", type: "corporate accelerator", confidence: "self_asserted", source_url: "https://x.test" }],
-      investors: [], partners: [{ name: "TUM", type: "research", source_url: "https://tum.test" }] }],
-      customers: [{ customers: [{ name: "Schaeffler", about: "A German motion-technology group.", relationship: "Signed a deployment agreement.",
-        kind: "deployment", status: "", date: "May 2026", sources: [{ title: "Reuters", url: "https://reuters.test" }] }] }] });
+  it("shows each name as text that opens nothing, and researches none of them one by one", async () => {
+    lookups({ team: [{ founders: [], programs: [{ name: "Xcelerator", confidence: "self_asserted", source_url: "https://x.test" }],
+      investors: [{ name: "Bosch" }], partners: [{ name: "TUM", type: "research" }] }] });
     render(<TeamSection res={{ ...RUN, run_id: 7511, deep_profile: { ...RUN.deep_profile, reference_customers: ["Schaeffler"] } }} />);
-    fireEvent.click(await screen.findByRole("button", { name: /Xcelerator/ }));
-    let detail = screen.getByRole("complementary", { name: "Xcelerator" });
-    expect(detail).toHaveTextContent("Company-claimed");
-    expect(within(detail).getByRole("link", { name: "Source 1: x.test" })).toHaveAttribute("href", "https://x.test");
-    expect(within(detail).getByRole("link")).toHaveTextContent("1");
-
-    fireEvent.click(screen.getByRole("button", { name: "TUM" }));
-    detail = screen.getByRole("complementary", { name: "TUM" });
-    expect(detail).toHaveTextContent("Research partner");
-
-    fireEvent.click(await screen.findByRole("button", { name: "Schaeffler" }));
-    await waitFor(() => expect(screen.getByRole("complementary", { name: "Schaeffler" })).toHaveTextContent("A German motion-technology group."));
-    detail = screen.getByRole("complementary", { name: "Schaeffler" });
-    expect(detail).toHaveTextContent("Deployment");
-    expect(detail).toHaveTextContent("With HumanoidSigned a deployment agreement. · May 2026");
-    expect(within(detail).getAllByRole("link", { name: /Source 1: Reuters/ })[0]).toHaveAttribute("href", "https://reuters.test");
-    expect(detail).not.toHaveTextContent(/Big-name/);
-  });
-});
-
-describe("programmes and partners", () => {
-  it("show what the ecosystem agent found: who they are and what they do with the startup", async () => {
-    lookups({ team: [{ founders: [], investors: [], programs: [{ name: "STARTUP AUTOBAHN", type: "corporate accelerator", new: true,
-      source_url: "https://autobahn.test" }],
-      partners: [{ name: "SAP", type: "technology" }] }],
-      relations: [{ relations: [
-        { name: "STARTUP AUTOBAHN", about: "An open-innovation platform run by Plug and Play.", relationship: "Humanoid joined its 2026 cohort.",
-          date: "2026", sources: [{ title: "Plug and Play", url: "https://pnp.test" }] },
-        { name: "SAP", about: "A German enterprise-software company.", relationship: "Co-developing fleet software; the contract value is **not reported**.",
-          date: "", sources: [{ title: "SAP news", url: "https://sap.test" }] }] }] });
-    render(<TeamSection res={{ ...RUN, run_id: 7601 }} />);
-    fireEvent.click(await screen.findByRole("button", { name: "STARTUP AUTOBAHN" }));
-    await waitFor(() => expect(screen.getByRole("complementary", { name: "STARTUP AUTOBAHN" })).toHaveTextContent("Humanoid joined its 2026 cohort."));
-    const programme = screen.getByRole("complementary", { name: "STARTUP AUTOBAHN" });
-    expect(programme).toHaveTextContent("An open-innovation platform run by Plug and Play.");
-    // Neither "New" beside it in the list nor its kind in the detail; its own source stays, as number 1.
-    expect(screen.getByRole("region", { name: "Programmes and awards" })).not.toHaveTextContent("New");
-    expect(programme).not.toHaveTextContent("Kind of programme");
-    expect(programme).not.toHaveTextContent("corporate accelerator");
-    expect(within(programme).getAllByRole("link", { name: /Source 1:/ })[0]).toHaveAttribute("href", "https://autobahn.test");
-    expect(within(programme).getAllByRole("link", { name: /Source 2: Plug and Play/ })[0]).toHaveAttribute("href", "https://pnp.test");
-    fireEvent.click(screen.getByRole("button", { name: "SAP" }));
-    // Shown as text: the Markdown emphasis the agent slipped in is dropped, not printed as asterisks.
-    expect(screen.getByRole("complementary", { name: "SAP" })).toHaveTextContent("the contract value is not reported.");
-    expect(screen.getByRole("complementary", { name: "SAP" })).not.toHaveTextContent("**");
-    expect(api.runLookup).toHaveBeenCalledWith(7601, "relations", false);
+    for (const name of [/Xcelerator/, "Bosch", "TUM", "Schaeffler"]) await listed(name);
+    expect(screen.getByRole("region", { name: "Programmes and awards" })).toHaveTextContent("Xcelerator · claimed");
+    // Inside a column only the card's own turn-back control is a button; no name is.
+    for (const col of document.querySelectorAll(".team-col")) {
+      expect(within(col).getAllByRole("button").map((b) => b.getAttribute("aria-label"))).toEqual([`Hide ${col.getAttribute("aria-label")}`]);
+    }
+    expect(screen.queryByRole("complementary")).toBeNull();
+    // The ecosystem and customer agents fed only the details; neither is asked any more.
+    await new Promise((r) => setTimeout(r, 20));
+    expect(api.runLookup.mock.calls.map(([, kind]) => kind).filter((k) => k === "relations" || k === "customers")).toEqual([]);
   });
 });
 
@@ -182,30 +148,19 @@ describe("the field's investor map", () => {
     tiles.forEach((t) => { expect(t.x + t.w).toBeLessThanOrEqual(100.0001); expect(t.y + t.h).toBeLessThanOrEqual(50.0001); });
   });
 
-  it("maps the field's major investors, marks the company's own, and opens one's detail between team and map", async () => {
+  it("maps the field's major investors by amount, the company's own in its colour, and no tile opens anything", async () => {
     lookups({ team: [{ founders: [ADA], programs: [], investors: [{ name: "Prime Movers Lab" }] }], survey: [SURVEY], funding: [FUNDING] });
     render(<TeamSection res={{ ...RUN, run_id: 7505 }} />);
     const map = await screen.findByRole("list", { name: /Major investors in humanoid robotics/ });
-    const tiles = within(map).getAllByRole("button");
-    expect(tiles.map((t) => t.getAttribute("aria-label"))).toEqual([
-      "SoftBank Vision Fund: $2 billion, 30 deals", "Prime Movers Lab: $400 million, 14 deals, backs Humanoid"]);
+    // Every tile names its investor and amount; none is a control.
+    expect(within(map).getByRole("img", { name: "SoftBank Vision Fund: $2 billion" })).toHaveAttribute("title", "SoftBank Vision Fund · $2 billion");
+    const own = within(map).getByRole("img", { name: "Prime Movers Lab: $400 million, backs Humanoid" });
+    expect(own.closest(".imap-tile")).toHaveClass("ours");
+    expect(within(map).queryAllByRole("button")).toHaveLength(0);
     expect(screen.queryByText(/Team agent/)).toBeNull();                          // no agent line or Refresh over the map
-    expect(within(map.closest("section")).queryByRole("button", { name: "Refresh" })).toBeNull();
     expect(document.querySelector(".imap-legend")).toHaveTextContent(/Backs Humanoid\s*Others$/);
-
-    fireEvent.click(tiles[1]);
-    const detail = screen.getByRole("complementary", { name: "Prime Movers Lab" });
-    expect(detail).toHaveTextContent("Backs Humanoid");
-    expect(detail).toHaveTextContent("$400 million");
-    expect(detail).toHaveTextContent("its portfolio page");
-    expect(detail).toHaveTextContent("Jackson, United States");
-    // Sources as superscript numbers, each still a link to its page.
-    expect(within(detail).getAllByRole("link").map((a) => [a.textContent, a.getAttribute("href")]))
-      .toEqual([["1", "https://pml.test"], ["2", "https://pml.test/about"]]);
-    expect(document.querySelector(".team-layout")).toHaveClass("with-detail");
-
-    fireEvent.click(screen.getByRole("button", { name: "Prime Movers Lab" }));      // the list's chip toggles it shut
-    expect(screen.queryByRole("complementary", { name: "Prime Movers Lab" })).toBeNull();
+    // Still asked for: the map reads the company's own rounds from the stored funding lookup.
+    expect(api.runLookup).toHaveBeenCalledWith(7505, "funding", false);
   });
 
   it("says what the agent found when nothing could be sized", async () => {
@@ -216,7 +171,7 @@ describe("the field's investor map", () => {
 });
 
 describe("an investor's rounds", () => {
-  it("lists the rounds its total adds up, and sizes its tile by that total", async () => {
+  it("sizes its tile by the total of the rounds it joined", async () => {
     const survey = { sector: "humanoid robotics", investors: [
       { name: "NVIDIA", total: "$1.15B", total_eur: 990e6, deals: "2 rounds", as_of: "2025–2026", backs_company: true,
         rounds: [{ company: "Figure", amount: "$1 billion", date: "September 2025", lead: false },
@@ -229,10 +184,8 @@ describe("an investor's rounds", () => {
     lookups({ team: [{ founders: [], programs: [], investors: [] }], survey: [survey] });
     render(<TeamSection res={{ ...RUN, run_id: 7510 }} />);
     expect(await screen.findByText("Major investors in humanoid robotics")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: /^Parkway Venture Capital/ }));
-    const detail = screen.getByRole("complementary", { name: "Parkway Venture Capital" });
-    expect(detail).toHaveTextContent("$1B · 1 round");                      // reads like the round it adds up
-    expect(detail).toHaveTextContent(/The full size of each .+ round it joined, 2025. Its own share is rarely published./);
-    expect(within(detail).getByRole("listitem")).toHaveTextContent("Figure $1 billion · September 2025Lead");
+    // Another field investor shows its amount on the map and opens nothing.
+    expect(screen.getByRole("img", { name: "Parkway Venture Capital: $1B" })).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: "NVIDIA: $1.15B, backs Humanoid" })).toBeInTheDocument();
   });
 });

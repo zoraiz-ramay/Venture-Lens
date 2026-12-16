@@ -176,10 +176,11 @@ def evaluate(name: str, glassdollar_path: str, tools_path: str, do_web: bool = T
              team_record: dict | None = None, depth: str = "advanced") -> dict:
     """Run the pipeline for one startup.
 
-    ``depth="basic"`` researches the profile only — the company, its summary, people, programmes,
-    investors and customers, from the database row, the web search and the company's own site — and
-    stops there: no claim verification, Siemens fit, market trend, scoring or routing. It is what
-    the Profile view shows; Scoring & Fit and Market & Risk need ``"advanced"``, the full pipeline.
+    ``depth="basic"`` researches the profile — the company, its summary, people, programmes,
+    investors and customers, from the database row, the web search and the company's own site —
+    and assesses Siemens Fit on it (the tool match and the three pillars, for every department).
+    No claim verification, market trend, Team & Ecosystem, Market or total score: it is what the
+    Profile view shows; Scoring & Fit and Market & Risk need ``"advanced"``, the full pipeline.
 
     ``departments`` assesses the startup for every listed department at once: research, Empower
     and Connect once, Collaborate per department, headed by the department whose needs it answers
@@ -432,14 +433,15 @@ def _evaluate(name: str, glassdollar_path: str, tools_path: str, do_web: bool = 
             # each only where it first reads it (core/profile.research_profile).
             "profile": _spawn("profile", research_profile, row, llm, do_web,
                               _Pick(site, "site"), _Pick(searched, "web"), _profile_progress, known_team),
-            # trend uses niche keywords derived inside analyze_trend (stage 1); we pass an empty
-            # list here and it derives its own terms. Kicked off early so it runs in parallel.
+            # Siemens Fit is on the Profile view, so a basic search runs the tool match too.
+            "fit": _spawn("fit", match_siemens_tools, row, local["pitch_pdf"], tools, llm),
         }
         if not basic:
-            # Everything the Profile view does not read: the claim checks, Siemens fit and the market.
+            # Everything the Profile view does not read: the claim checks and the market.
+            # trend uses niche keywords derived inside analyze_trend (stage 1); we pass an empty
+            # list here and it derives its own terms. Kicked off early so it runs in parallel.
             jobs.update({
                 "verification": _spawn("verification", _verify),
-                "fit": _spawn("fit", match_siemens_tools, row, local["pitch_pdf"], tools, llm),
                 "trend": _spawn("trend", analyze_trend, row, "", [], llm, do_web),
             })
         # Collected as they land rather than in a fixed order. The five branches differ by tens of
@@ -508,7 +510,7 @@ def _evaluate(name: str, glassdollar_path: str, tools_path: str, do_web: bool = 
         _step("REVIEW", "done")
         if basic:
             return _basic_result(name, row, source, provider_status, llm, enriched.result(), done, priors,
-                                 carried, traction_inputs, _emit)
+                                 carried, traction_inputs, _emit, deps, do_web)
 
         fit = done["fit"]
         verification, summary, trend = done["verification"], done["summary"], done["trend"]
@@ -601,9 +603,15 @@ def _evaluate(name: str, glassdollar_path: str, tools_path: str, do_web: bool = 
 
 
 def _basic_result(name, row, source, provider_status, llm, enrichment, done, priors, carried,
-                  traction_inputs, _emit) -> dict:
-    """A basic search's result: the profile and what it rests on, marked ``depth: "basic"`` so the
-    page offers an advanced search where scoring would be, rather than an empty score."""
+                  traction_inputs, _emit, deps=(), do_web=True) -> dict:
+    """A basic search's result: the profile, Siemens Fit and what they rest on, marked
+    ``depth: "basic"`` so the page offers an advanced search where scoring would be, rather than
+    an empty score.
+
+    Siemens Fit is assessed exactly as an advanced run assesses it (Empower and Connect once,
+    Collaborate per department), on the research a basic search has: no verification and no trend,
+    so Connect's funded peers are absent. Team & Ecosystem and Market are not run, so the total
+    stays pending and the run is never served to an advanced search (api/main.py)."""
     deep_profile = done["profile"]["profile"]
     profile, profile_sources = _header_profile(row, deep_profile, source)
     facts = enrichment["facts"] + done["profile"]["facts"]
@@ -616,9 +624,18 @@ def _basic_result(name, row, source, provider_status, llm, enrichment, done, pri
               "company": str(row.get("company_name", "")) or name,
               "profile": profile, "profile_sources": profile_sources, "summary": done["summary"],
               "facts": [f.as_dict() for f in facts], "deep_profile": deep_profile,
-              "traction_inputs": traction_inputs}
+              "traction_inputs": traction_inputs, "fit": done.get("fit")}
     if priors or carried:
         result["carry_forward"] = {"prior_runs": len(priors), **carried}
+    if deps:
+        from .assessment import build_all
+        run = {**_research(name, row, facts, done, profile, trend=None),
+               "fit": done.get("fit"), "company": result["company"]}
+        result = build_all(result, list(deps), _pillars_for_all(run, list(deps), llm, do_web), None, None)
+        result["depth"] = "basic"
+        _emit("departments", result["departments"])
+        _emit("assessment", result["assessment"])
+        _emit("routing", result["routing"])
     return result
 
 
@@ -656,7 +673,7 @@ def _research(name, row, facts, done, profile, trend) -> dict:
     return {"company": name, "application": row.to_dict(), "profile": profile,
             "deep_profile": done["profile"]["profile"], "summary": done["summary"], "fit": None,
             "facts": [f.as_dict() for f in facts],
-            "verification": done["verification"], "trend": trend}
+            "verification": done.get("verification"), "trend": trend}
 
 
 def _start_fit_free_scoring(ex, research, company, departments, llm, do_web,

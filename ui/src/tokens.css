@@ -140,6 +140,13 @@
   --canvas-s4: var(--si-sys-color-data-categorical-7, #7c40ff);
   --canvas-s5: var(--si-sys-color-data-categorical-9, #d94f8a);
   --canvas-s6: var(--si-sys-color-data-categorical-11, #4a8de3);
+  /* Team & ecosystem's four cards (TeamSection.jsx Column), one hue each from the same categorical
+     order, fixed per column; --card is set from these by the column's .k-<kind> class. */
+  --card-investor: var(--canvas-s3);
+  --card-programme: var(--canvas-s2);
+  --card-partner: var(--canvas-s1);
+  --card-customer: var(--canvas-s6);
+  --card: var(--card-partner);
   /* A canvas mark's colour, set per series by its .zc-s<n> class (ZorroCanvas.jsx). */
   --zc: var(--canvas-s1);
   --chart-grid: var(--si-sys-color-background-3, rgba(0, 0, 0, .1));

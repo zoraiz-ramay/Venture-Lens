@@ -134,6 +134,10 @@ EMPTY_PROFILE = {
         # quote is verbatim from the evidence and the amount is parsed from it in Python
         # (core/traction.py); the model's own reading of the number is never kept.
         "revenue": {},
+        # Other sales a revenue could be estimated from — pre-orders, backlog, units sold, purchase
+        # orders, reservations: [{kind, quote, amount, source_url}], each quote verbatim from the
+        # evidence and the amount parsed from it in Python. Shown beside revenue, never scored as it.
+        "sales": [],
         "funding_stage": "",         # pre_seed | seed | series_a | series_b_plus | grant | ""
         "investors": [],             # [{name, source_url}]
         "method": "none",
@@ -149,7 +153,7 @@ _COMMERCIAL_PATHS = ("/pricing", "/security", "/trust", "/docs", "/developers", 
                      "/integrations", "/product", "/", "/about")
 _COMMERCIAL_QUERIES = ("pricing_web", "security_web", "api_web", "deployment_web",
                        "marketplace_web", "investors_web", "funding_web", "crunchbase_web",
-                       "customers_web", "revenue_web")
+                       "customers_web", "revenue_web", "sales_web")
 
 
 _CORPUS_CHARS = int(os.getenv("PROFILE_CORPUS_CHARS", "24000"))
@@ -1106,6 +1110,11 @@ def _extract_commercial_posture(prof: dict, company: str, row: pd.Series,
         "size, a customer's revenue and third-party estimates (Growjo, Owler, Zoominfo) are NOT "
         "revenue. growth_quote = verbatim words stating revenue growth, if any. Leave all empty "
         "if not stated.\n"
+        "- sales: OTHER evidence of the company's own sales that a revenue could be estimated "
+        "from, even when no revenue is stated: pre-orders, reservations, order backlog, units sold "
+        "or shipped, signed purchase orders, letters of intent with a value. kind = preorders | "
+        "reservations | backlog | orders | units_sold | purchase_order | loi. quote = the exact "
+        "words from the evidence, copied verbatim. At most 4; leave empty if none are stated.\n"
         + (f"- customer_classes: for EACH of these already-identified customers — {customers} — "
            "relation to the company (customer | pilot | partner | investor | supplier) and size "
            "(large_enterprise = a well-known multinational or major public body; sme = anything "
@@ -1121,10 +1130,11 @@ def _extract_commercial_posture(prof: dict, company: str, row: pd.Series,
         '"pricing_source":"","sells_hardware":false,"hardware_source":"","revenue_signal":"",'
         '"revenue_source":"","investors":[{"name":"","source_url":""}],'
         '"revenue":{"status":"","quote":"","metric":"","fiscal_year":"","growth_quote":"",'
-        '"source_url":""},"customer_classes":[{"name":"","relation":"","size":""}],'
+        '"source_url":""},"sales":[{"kind":"","quote":"","source_url":""}],'
+        '"customer_classes":[{"name":"","relation":"","size":""}],'
         '"segment_grade":{"level":0,"quote":"","source_url":""}}',
         system="You extract structured company facts strictly from supplied evidence. JSON only.",
-        max_tokens=1300, reasoning="none")) or {}
+        max_tokens=1600, reasoning="none")) or {}
     if not data:
         commercial["method"] = "no_answer"
         return
@@ -1166,6 +1176,7 @@ def _extract_commercial_posture(prof: dict, company: str, row: pd.Series,
                               inv.get("source_url") if isinstance(inv, dict) else "")})
     commercial["investors"] = investors[:8]
     commercial["revenue"] = _clean_revenue(data.get("revenue"), corpus)
+    commercial["sales"] = _clean_sales(data.get("sales"), corpus)
     prof["customer_classes"] = _clean_customer_classes(data.get("customer_classes"), customers)
     prof["customer_segment_grade"] = _clean_segment_grade(data.get("segment_grade"), corpus) \
         if segment else {}
@@ -1211,6 +1222,30 @@ def _clean_revenue(raw, corpus: str) -> dict:
         word = next((v for k, v in _GROWTH_WORDS.items() if k in growth.lower()), None)
         out["growth_pct"] = float(pct.group(1)) if pct else word
     return out
+
+
+_SALES_KINDS = ("preorders", "reservations", "backlog", "orders", "units_sold", "purchase_order", "loi")
+
+
+def _clean_sales(raw, corpus: str) -> list[dict]:
+    """Sales evidence a revenue could be estimated from, or []. Like a revenue statement: verbatim
+    words with a real source, the amount (if the words state one) parsed here, never the model's.
+    A data broker's modelled figure is no more a sale than it is revenue."""
+    from .text import parse_money
+    out, seen = [], set()
+    for item in raw if isinstance(raw, list) else []:
+        if not isinstance(item, dict):
+            continue
+        kind = str(item.get("kind") or "").strip().lower().replace("-", "_").replace(" ", "_")
+        url = _clean_source_url(item.get("source_url"))
+        quote = _verbatim(item.get("quote"), corpus, 12)
+        if kind not in _SALES_KINDS or not url or not quote or quote.casefold() in seen \
+                or is_revenue_estimate(quote, url):
+            continue
+        seen.add(quote.casefold())
+        money = parse_money(quote)
+        out.append({"kind": kind, "quote": quote, "amount": (money or {}).get("text", ""), "source_url": url})
+    return out[:4]
 
 
 def _clean_customer_classes(raw, customers: list) -> list[dict]:

@@ -4,8 +4,12 @@ import ErrorBox from "../../components/ErrorBox.jsx";
 /* The major investors in the company's field, as a stock-market style treemap: each tile is an
    investor, sized by what it has invested in the field (the Team & ecosystem agent, lookup
    "investor_industry"), the company's own backers in their own colour. Every tile is a figure the
-   research states, with the page it came from (shown in the detail panel a click opens). Tiles are
-   laid out by the squarified algorithm, in percentages, so the map needs no measuring. */
+   research states. Tiles are laid out by the squarified algorithm, in percentages, so the map needs
+   no measuring.
+
+   A tile shows the investor and how much it put into the field, and that is all: no tile opens a
+   detail. The startup's own investors once did, and the product owner dropped every name's detail
+   to save the model calls behind them; the amount is in each tile's tooltip. */
 
 const SCALE = { k: 1e-3, thousand: 1e-3, m: 1, mn: 1, million: 1, b: 1e3, bn: 1e3, billion: 1e3 };
 /** "$152 million" → 152 (millions, in the figure's own currency); null when not stated. */
@@ -80,7 +84,9 @@ export function dealsText(d) {
   return !v ? "" : /[a-z]/i.test(v) ? v : `${v} deals`;
 }
 
-export default function InvestorMap({ state, industry, company, selected, onSelect }) {
+const key = (s) => String(s || "").trim().toLowerCase();
+
+export default function InvestorMap({ state, industry, company, backers = [] }) {
   const data = state.data || {};
   const rows = (data.investors || []).slice(0, 16);
   const values = tileValues(rows);
@@ -88,6 +94,7 @@ export default function InvestorMap({ state, industry, company, selected, onSele
   const tiles = squarify(items, BOX);
   const top = items[0]?.value || 1;
   const field = industry || "this field";
+  const own = new Set(backers.map(key));
 
   return (
     <section className="imap" aria-labelledby="imap-title">
@@ -108,15 +115,22 @@ export default function InvestorMap({ state, industry, company, selected, onSele
               // Too narrow for a word to fit: the initials, with the name as the tooltip and label.
               const tiny = t.w < 10 || t.w * t.h < 70;
               return (
-                <li key={t.name} className={`imap-tile${t.backs_company ? " ours" : ""}${selected === t.name ? " on" : ""}${small ? " small" : ""}${tiny ? " tiny" : ""}`}
+                <li key={t.name} className={`imap-tile${t.backs_company || own.has(key(t.name)) ? " ours" : ""}${small ? " small" : ""}${tiny ? " tiny" : ""}`}
                   style={{ left: `${t.x}%`, top: `${(t.y / BOX.h) * 100}%`, width: `${t.w}%`, height: `${(t.h / BOX.h) * 100}%`, "--imap-fill": `${share}%` }}
                   data-zorro-investor={t.name} data-zorro-industry={industry || undefined}>
-                  <button type="button" aria-pressed={selected === t.name} onClick={() => onSelect(t.name)} title={t.name}
-                    aria-label={`${t.name}: ${[t.total, dealsText(t.deals)].filter(Boolean).join(", ")}${t.backs_company ? `, backs ${company}` : ""}`}>
-                    {tiny ? <span className="imap-initials" aria-hidden="true">{initialsOf(t.name)}</span>
-                      : <span className="imap-name">{t.name}</span>}
-                    {!small && <span className="imap-fig">{t.total || dealsText(t.deals)}</span>}
-                  </button>
+                  {(() => {
+                    const fig = t.total || dealsText(t.deals);
+                    const ours = t.backs_company || own.has(key(t.name));
+                    const label = `${t.name}: ${fig || "amount not stated"}${ours ? `, backs ${company}` : ""}`;
+                    const face = (<>
+                      {tiny ? <span className="imap-initials" aria-hidden="true">{initialsOf(t.name)}</span>
+                        : <span className="imap-name">{t.name}</span>}
+                      {!small && fig && <span className="imap-fig">{fig}</span>}
+                    </>);
+                    // The amount is always in the tooltip, for a tile too small to print it.
+                    // No tile opens anything: an investor's detail went with the other names' (TeamSection.jsx).
+                    return <span className="imap-face" role="img" title={`${t.name}${fig ? ` · ${fig}` : ""}`} aria-label={label}>{face}</span>;
+                  })()}
                 </li>
               );
             })}

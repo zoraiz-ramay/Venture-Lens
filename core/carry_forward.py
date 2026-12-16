@@ -49,6 +49,8 @@ _PROFILE_LISTS = (
     (("programs",), ("name",)),
     (("commercial", "investors"), ("name",)),
     (("commercial", "certifications"), ("name",)),
+    # Pre-orders, backlog, units sold: each its own verbatim quote and source, kept like revenue.
+    (("commercial", "sales"), ("quote",)),
     (("employees_over_time",), ("date", "source_url")),
     # Carried only with an http source, like every list: an application-only mention earns no bonus
     # on the run that found it either.

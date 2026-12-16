@@ -74,18 +74,15 @@ describe("contact card", () => {
 });
 
 describe("search depth", () => {
-  it("runs a basic search unless advanced is chosen", async () => {
+  it("always runs a basic search, with no depth to choose: the profile offers the advanced one", async () => {
     renderHome();
+    expect(screen.queryByRole("group", { name: "Search depth" })).toBeNull();
+    expect(screen.queryByText(/Advanced search/)).toBeNull();
     const field = screen.getByRole("textbox", { name: "Search a startup" });
     fireEvent.change(field, { target: { value: "Acme" } });
     fireEvent.keyDown(field, { key: "Enter" });
     await waitFor(() => expect(api.startJobs).toHaveBeenCalledTimes(1));
     expect(api.startJobs.mock.calls[0][0]).toEqual(expect.objectContaining({ names: ["Acme"], depth: "basic" }));
-    fireEvent.click(within(screen.getByRole("group", { name: "Search depth" })).getByRole("button", { name: /Advanced search/ }));
-    fireEvent.change(field, { target: { value: "Beta" } });
-    fireEvent.keyDown(field, { key: "Enter" });
-    await waitFor(() => expect(api.startJobs).toHaveBeenCalledTimes(2));
-    expect(api.startJobs.mock.calls[1][0]).toEqual(expect.objectContaining({ names: ["Beta"], depth: "advanced" }));
   });
 });
 

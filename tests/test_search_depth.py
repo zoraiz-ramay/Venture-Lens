@@ -70,3 +70,17 @@ def test_a_basic_run_reads_back_through_the_profile_and_list_endpoints(api):
     run = client.get(f"/api/runs/{run_id}")
     assert run.status_code == 200 and run.json()["depth"] == "basic"
     assert client.get("/api/my/searches").status_code == 200
+
+
+def test_a_basic_run_with_siemens_fit_is_never_the_current_assessment(monkeypatch, tmp_path):
+    """A basic run carries the departments block and its key, but no total; the stored key is what
+    an advanced search's cache matches on, so a basic run is stored without one."""
+    from api import store
+    monkeypatch.setattr(store, "DB_PATH", str(tmp_path / "runs.db"))
+    monkeypatch.setattr(store, "_restore_from_s3", lambda: None)
+    monkeypatch.setattr(store, "_upload_to_s3", lambda: None)
+    full = {"found": True, "company": "Acme", "profile": {}, "score": {"total": 61},
+            "departments": {"assessment_key": "key-1", "ranked": []}}
+    store.save_run(full, aliases=["Acme"])
+    store.save_run({**full, "depth": "basic", "score": {}}, aliases=["Acme"])
+    assert store.latest_department_run("Acme", "*", "key-1")["score"]["total"] == 61

@@ -15,7 +15,7 @@ import { PROFILE_VIEWS, viewById } from "./sections.js";
  * sections' scroll-margin (through the `--profile-sticky-h` custom property useStickyOffset
  * publishes) and the scroll-spy's activation band (through the value it returns).
  */
-export default function ProfileLayout({ view, onSelectView, children }) {
+export default function ProfileLayout({ view, onSelectView, railFooter = null, children }) {
   const current = viewById(view);
   const views = PROFILE_VIEWS;
   const ids = useMemo(() => current.sections.map((s) => s.id), [current]);
@@ -49,8 +49,12 @@ export default function ProfileLayout({ view, onSelectView, children }) {
 
   return (
     <div className="profile-body">
-      <ProfileSectionNav views={views} activeView={current.id} onSelectView={onSelectView}
-                         sections={railSections} activeId={activeId} onNavigate={pin} />
+      {/* The rail and what sits under it (a basic run's advanced search) stick together. */}
+      <div className="profile-rail-col">
+        <ProfileSectionNav views={views} activeView={current.id} onSelectView={onSelectView}
+                           sections={railSections} activeId={activeId} onNavigate={pin} />
+        {railFooter}
+      </div>
       {/* Named region rather than a bare div: the rail is a landmark, and the thing it controls
           has to be reachable as one too, or a screen-reader user can jump to the navigation and
           then has nowhere to jump to. */}

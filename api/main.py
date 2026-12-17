@@ -485,8 +485,23 @@ def _run_evaluation(name: str, body: "EvaluateBody", principal, on_partial=None,
     return res
 
 
+def _basic_basis(name: str) -> dict | None:
+    """The fresh basic run of this company an advanced search starts from, or None.
+
+    "Run advanced search" on a basic profile used to research the whole company again: resolve it,
+    search for its people, programmes and customers, rewrite the summary, redo the tool match — a
+    minute of work whose answer was on the page the reviewer pressed the button on. The engine now
+    keeps that run's profile and adds what it lacks (core/pipeline.evaluate ``basis``)."""
+    latest = store.latest_run_for_alias(name)
+    if latest and latest.get("depth") == "basic" and latest.get("found", True) \
+            and _freshness(latest.get("run_created_at", ""))["status"] == "fresh":
+        return latest
+    return None
+
+
 def _fresh_evaluation(name, body, principal, on_partial, user, departments, tracxn,
                       started: float | None = None) -> dict:
+    basis = None
     if departments and not body.refresh and not tracxn and body.depth == "advanced":
         # Recent research exists (a one-department run, or one assessed against older catalogs):
         # it is reused and only the department assessments are redone — as a NEW run, never a
@@ -496,6 +511,7 @@ def _fresh_evaluation(name, body, principal, on_partial, user, departments, trac
             from core.pipeline import assess_departments
             res = assess_departments(research, departments, do_web=body.do_web)
             return _saved(res, name, body, principal, served_from="research", started=started)
+        basis = _basic_basis(name)
     df = None if _gd_key() else _get_local_df()
     # An explicit refresh must re-search: serving cached hits would replay the very evidence
     # the caller asked to renew.
@@ -504,7 +520,13 @@ def _fresh_evaluation(name, body, principal, on_partial, user, departments, trac
         res = core.evaluate(name, None, core.DEFAULT_TOOLS_CSV, do_web=body.do_web, df=df,
                             use_web_cache=not body.refresh, on_partial=on_partial, tracxn=tracxn,
                             departments=departments, prior_runs=store.prior_runs_for(name),
-                            team_record=store.latest_enrichment(name, "team"), depth=body.depth)
+                            team_record=store.latest_enrichment(name, "team"), depth=body.depth,
+                            **({"basis": basis} if basis else {}))
+        if tracxn and res.get("found") and res.get("depth") == "basic" and departments:
+            # A private run has no shared row to complete later, so its Siemens Fit is assessed
+            # here, before it is filed (api/workspace.private_save files it by what it holds).
+            from core.pipeline import assess_fit
+            res = assess_fit(res, departments, do_web=body.do_web)
     finally:
         if token is not None:
             core.web.reset_cache_private(token)
@@ -515,6 +537,10 @@ def _fresh_evaluation(name, body, principal, on_partial, user, departments, trac
         from datetime import datetime, timezone
         res.update(cached=False, run_created_at=datetime.now(timezone.utc).isoformat(timespec="seconds"))
         return workspace.private_save(user.oid, name, res) if body.save else res
+    if basis and res.get("deep_profile") == basis.get("deep_profile") and res.get("summary") == basis.get("summary"):
+        # The basic run this one took its profile and summary from: what was written from them for
+        # that run (the business flow) is this run's too. Only when the engine did take them.
+        res["based_on_run"] = basis.get("run_id")
     return _saved(res, name, body, principal, started=started)
 
 
@@ -747,15 +773,30 @@ def run_business_flow(run_id: int, user: Principal = Depends(current_user)) -> d
     Written once per run and kept in the database; served from there on every later read. A flow
     the research leaves short searches for the missing steps, so it runs in the background and the
     page polls (api/jobs.in_background)."""
-    from api.jobs import in_background
+    from api.jobs import LOOKUP_TTL, in_background
     from core.business_flow import VERSION, business_flow
     res = _run_for(run_id, user)
     company = str(res.get("company", ""))
+    progress = f"flow-progress:{run_id}"
+
     def stored():
         # A flow written by an older version is written again: v2 kept whatever the run's own
         # research covered, which for a young company was often three of the five steps.
         flow = store.latest_enrichment(company, "business_flow", run_id=run_id)
-        return flow if flow and flow.get("version") == VERSION else None
+        if flow and flow.get("version") == VERSION:
+            return flow
+        # An advanced search that started from a basic run kept that run's profile and summary
+        # (core/pipeline.evaluate ``basis``), so the flow written from them is this run's too. It
+        # used to be written again — the wheel a reviewer had just read went back to a skeleton for
+        # up to 20s, and could come back worded differently.
+        earlier = res.get("based_on_run")
+        flow = store.latest_enrichment(company, "business_flow", run_id=earlier) if earlier else None
+        if flow and flow.get("version") == VERSION and flow.get("status") == "ok":
+            store.save_enrichment(company, "business_flow",
+                                  {k: v for k, v in flow.items() if k not in ("stored_at", "from_store")},
+                                  run_id=run_id, user_oid=user.oid)
+            return flow
+        return None
 
     def compute():
         # The two gunicorn workers can each start one for the same first view; the second waits
@@ -764,16 +805,91 @@ def run_business_flow(run_id: int, user: Principal = Depends(current_user)) -> d
             again = stored()
             if again:
                 return again
-            out = business_flow(res, core.LLMClient())
+            try:
+                # The steps the run's own research covers go to the page while the missing ones
+                # are still searched for (see business_flow ``on_partial``).
+                out = business_flow(res, core.LLMClient(), on_partial=lambda flow: sessions().put(
+                    progress, {"partial": flow}, LOOKUP_TTL))
+            finally:
+                sessions().delete(progress)
             if out.get("status") == "ok":
                 store.save_enrichment(company, "business_flow", {**out, "provider": "model"},
                                       run_id=run_id, user_oid=user.oid)
             return out
-    return in_background(f"{run_id}:business_flow", compute, ready=stored)
+    return in_background(f"{run_id}:business_flow", compute, ready=stored,
+                         pending=lambda: sessions().get(progress) or {})
 
 
 _flow_locks: dict[int, threading.Lock] = {}
 _flow_locks_guard = threading.Lock()
+# How long a team record whose search did not fully answer is shown before it is searched again.
+_TEAM_RETRY_SECONDS = 900
+
+
+def _application_for(res: dict) -> dict | None:
+    """The database row behind a stored run, for Siemens Fit's evidence; None when it cannot be found.
+
+    A web-resolved run stores its own (public) row. A database row is never stored with a run —
+    the applications file carries the applicant's contact details — so it is looked up again."""
+    if isinstance(res.get("application"), dict) or res.get("source") != "glassdollar":
+        return res.get("application") if isinstance(res.get("application"), dict) else None
+    try:
+        company = str(res.get("company", ""))
+        df = core.search_as_df(company) if _gd_key() else _get_local_df()
+        row = core.find_startup(df, company) if df is not None else None
+        return None if row is None else row.to_dict()
+    except Exception:
+        return None
+
+
+@app.post("/api/runs/{run_id}/siemens-fit")
+def run_siemens_fit(run_id: int, user: Principal = Depends(current_user)) -> dict:
+    """A basic run's Siemens Fit: assessed once, after the profile, into the run itself.
+
+    A basic search returns when the profile is researched; the three pillars for every department
+    took ~15s more, and a reviewer waited for them with a finished profile on screen. They are
+    assessed here instead, in the background, and the page polls (api/jobs.in_background): each
+    poll says which steps are under way and which are done (core/pipeline.FIT_STEPS), and the last
+    one says ``done`` — the run then holds its assessment, read back through /api/runs/{id}.
+
+    One assessment per run however many reviewers have it open (the key carries no reviewer), under
+    the same concurrency limit as an evaluation: it is the evaluation's own tail."""
+    from api.jobs import LOOKUP_TTL, in_background
+    from core.pipeline import assess_fit
+    res = _run_for(run_id, user)
+    if res.get("assessment"):
+        return {"status": "done"}
+    if res.get("depth") != "basic" or run_id < 0:
+        return {"status": "none"}           # nothing to assess here: not a basic run, or a private one
+    progress = f"fit-progress:{run_id}"
+
+    def compute():
+        current = store.get_run(run_id)
+        if not current or current.get("assessment"):
+            return {"status": "done"}
+        guard = threading.Lock()
+        steps: dict = {}
+        finished: list = []
+
+        def step(name, state, detail=""):
+            with guard:
+                steps[name] = {"state": state, "detail": str(detail or "")[:200]}
+                if state == "done" and name not in finished:
+                    finished.append(name)
+                sessions().put(progress, {"steps": dict(steps), "finished": list(finished)}, LOOKUP_TTL)
+
+        step("queue", "running")
+        with flight.slot(lambda position: None):
+            step("queue", "done")
+            out = assess_fit(current, _all_departments(user), do_web=True, on_step=step,
+                             application=_application_for(current))
+        store.complete_run(run_id, out)
+        sessions().delete(progress)
+        return {"status": "done"}
+
+    return in_background(f"fit:{run_id}", compute,
+                         ready=lambda: {"status": "done"} if (store.get_run(run_id) or {}).get("assessment") else None,
+                         pending=lambda: sessions().get(progress) or {})
 
 
 def _flow_lock(run_id: int) -> threading.Lock:
@@ -799,13 +915,20 @@ def run_team(run_id: int, refresh: bool = False, user: Principal = Depends(curre
     funding lookup (core/traction_lookup.py), and stores the result for every later open."""
     from datetime import datetime, timezone
     from api.jobs import in_background
-    from core.profile import _program_key, merge_team, refresh_team, search_team_web
+    from core.profile import TEAM_SEARCHES, TEAM_VERSION, _program_key, merge_team, refresh_team, search_team_web
     res = _run_for(run_id, user)
     company = str(res.get("company", ""))
     dp = res.get("deep_profile") or {}
     profile = res.get("profile") or {}
     run_lists = {"founders": dp.get("founders"), "key_team": dp.get("key_team"), "advisors": dp.get("advisors"),
                  "programs": dp.get("programs"), "investors": (dp.get("commercial") or {}).get("investors")}
+    tried = f"team-search-tried:{company.casefold()}"
+
+    def answered(record: dict | None) -> list:
+        """The lists this agent's searches answered for a stored record; none for an older agent's."""
+        if not record or record.get("version") != TEAM_VERSION:
+            return []
+        return [k for k in TEAM_SEARCHES if k in (record.get("searched") or [])]
 
     def investors() -> dict:
         """The funding lookup's investors (stored, or looked up now): it names a round's lead and
@@ -829,8 +952,10 @@ def run_team(run_id: int, refresh: bool = False, user: Principal = Depends(curre
             found, backers = found.result(), backers.result()
         now = datetime.now(timezone.utc).isoformat(timespec="seconds")
         stored = store.latest_enrichment(company, "team") or {}
+        done = set(answered(stored)) | set(found.get("searched") or [])
         # What this search found goes last: merge_team marks what the last record adds as new.
-        out = {**merge_team(run_lists, stored, backers, found), "retrieved_at": now}
+        out = {**merge_team(run_lists, stored, backers, found), "retrieved_at": now,
+               "version": TEAM_VERSION, "searched": [k for k in TEAM_SEARCHES if k in done]}
         # A partner already listed as a programme is shown once, however it is spelled: "TUM Venture
         # Labs ChemSPACE" the partner is "TUM Venture Labs" the programme.
         # Containment counts only for names of 8+ characters: a programme called "TUM" must not hide
@@ -843,6 +968,9 @@ def run_team(run_id: int, refresh: bool = False, user: Principal = Depends(curre
         out["partners"] = [x for x in out.get("partners") or []
                            if not any(same(k, _program_key(x.get("name", ""))) for k in listed)]
         store.save_enrichment(company, "team", out, run_id=None, user_oid=user.oid)
+        if len(out["searched"]) < len(TEAM_SEARCHES):
+            # A search that failed or timed out is tried again, but not on every open in between.
+            sessions().put(tried, {"at": time.time()}, _TEAM_RETRY_SECONDS)
         return {**out, "from_store": False}
 
     if refresh:
@@ -855,11 +983,17 @@ def run_team(run_id: int, refresh: bool = False, user: Principal = Depends(curre
         # Searched once per company, on its first open: the evaluation's own lists cannot say what
         # they miss — Radical Dot's second run had two programmes and a filler sentence for a
         # background, and still lacked the CEO, three programmes and six investors.
+        # "Searched" means every list's search answered. Humanoid's first open fell in a run whose
+        # model was failing: the search answered nothing, the empty record was stored, and it was
+        # then read as the company's team on every later open — no programme or partner was ever
+        # looked for again. Such a record is still shown, but only until the search is retried.
         stored = store.latest_enrichment(company, "team")
         if not stored:
             return None
+        if len(answered(stored)) < len(TEAM_SEARCHES) and not sessions().get(tried):
+            return None
         return {**merge_team(run_lists, stored, _funding_investors(store.latest_enrichment(company, "funding"))),
-                "retrieved_at": stored.get("retrieved_at", ""), "from_store": True}
+                "retrieved_at": stored.get("retrieved_at", ""), "searched": answered(stored), "from_store": True}
     return in_background(f"{user.oid}:{run_id}:team",
                          lambda: searched(lambda: search_team_web(company, str(profile.get("website") or ""), core.LLMClient())),
                          ready=on_hand)

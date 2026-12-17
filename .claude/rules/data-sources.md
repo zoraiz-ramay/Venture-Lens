@@ -64,6 +64,29 @@ A page that cannot be fetched is dropped, never described. Each search is one gr
 DuckDuckGo slots. LinkedIn and Crunchbase usually refuse the fetch, and their snippets are where
 headcount and funding lines come from under DuckDuckGo — compare field coverage before switching.
 
+**A gateway model swap can silence every search, and nothing in the result says so.** These
+searches ask for reasoning effort "none". `gpt-6.2-sol` refuses it with a 400; `complete()` learnt
+each model's lowest accepted effort from its refusal (`llm._EFFORTS`), `_openai_web_search` did
+not, and a failed search is an empty result. Runs on that model answered 0 of ~50 searches in
+~0.5s each and still came back "found", with whatever an earlier run had carried forward
+(December 2026). Both paths now share the learnt floor. To check a run, count `web_search` rows
+with `ok = 0` in `llm_calls`: a run with all of them failed researched nothing.
+
+## A company is found under the name pages use
+
+A web-resolved company carries its registered name ("Nebius Group N.V.", "Neura Robotics GmbH") and
+the pages about it do not. Every co-occurrence gate asked for that name word for word, so such a
+company kept no customer or partner however plainly a page stated one. `text.company_names` gives
+the name as resolved and the name without its trailing legal form or "Group"/"Holding";
+`names_company` matches the first anywhere, as before, and the second only as a word of its own.
+Nothing else is dropped — "Robotics", "AI", "Labs" are the name. Use it wherever a gate asks
+whether a text names the company; `profile._siemens_in` still matches the resolved name only, and
+changing it moves the Collaborate bonus, so measure before you do.
+
+A search hit on the company's own domain is the company speaking, exactly like a fetched
+`__site__` page: `_program_grounded` labels it `self_asserted`. It used to count as a third party,
+so a company's own "Partner program" page corroborated itself.
+
 It is not faster. The grounded call takes ~3s, but opening Google's redirect and downloading each
 page takes 4–6s when a ten-query wave fetches ~40 pages at once, so a wave lands at ~12s, the same
 as DuckDuckGo. Capping the downloads at 4s dropped every page and left trend scoring on no

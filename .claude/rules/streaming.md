@@ -68,3 +68,48 @@ Two calls on that chain only copy or rewrite text and run without thinking: the 
 extraction (`data.web_profile_row`, 7.3s → ~2s) and trend's query writer (5.9s → ~1.2s). Cold
 runs went from ~69s to 47–56s. What is left on the chain: fit's match call (~29s of thinking)
 then Empower, and trend's momentum call (20–28s); both are scoring calls.
+
+## A basic search ends at the profile; three waits remain in front of it
+
+Measured cold, December 2026, two web-resolved companies (`gpt-6.2-sol`): first paint 15–18s, profile
+researched 50s, and Siemens Fit's pillars 15–18s after that. The pillars used to run inside the
+search, so a reviewer waited 65–70s for a profile that was complete at 50. They now run afterwards
+(`assess_fit`), reported step by step to a progress ring in the Siemens Fit box.
+
+What stands in front of a researched profile is three rounds, each one search wave and one
+extraction, and none can start before the last: resolve the company (5 searches + extraction),
+research it (the profile's waves + main extraction), then the recall nets. A wave lasts as long as
+its slowest search, and a gateway search is a model call of 4–8s plus the page reads. So a
+web-resolved profile cannot be researched in 5–10s on this backend; a company already stored
+(under 1s) or in the applications file (header at ~0.7s) can.
+
+`SEARCH_MODEL` runs those page-listing searches on another gateway model (`web._grounding_client`).
+The search's answer is discarded, so only its latency matters, and a wave waits for its slowest
+search. Measured December 2026 on the same two cold companies (first paint / profile researched):
+`gpt-5.4-mini` 11–12s / 39–41s; `gpt-6.2-sol` 15–18s / 50s; `gpt-6-luna` 16–17s / 52–56s (median
+search 7–8s, slowest 18–23s). Ten gateway models were compared on 12 searches each, reading the top
+five pages of every search: 35–41 of 60 named the company on every model, so they differ in speed,
+not in what they find. The product owner chose `gpt-6-luna` (`.env`); the numbers are here for
+whoever revisits it. Unset, the
+searches run on `LLM_MODEL`; do not default it to a model another gateway may not serve — a search
+that fails is an empty result, not an error.
+
+An advanced search from a basic run (`basis`) landed its profile, summary and tool match at 0s and
+finished in 36s against 41s from scratch with a warm cache: the time left is verification, the
+trend and the pillars, which is the advanced search's own work.
+
+## "How this startup works" shows what it has, then adds
+
+`business_flow` writes from the stored run, so it starts when the run is saved. Its first pass
+takes 2.3–3.4s (one call in six measured 14s; past 6s a duplicate races it, `FLOW_HEDGE`). When the
+run's research leaves steps out, finding them takes a web search and a second call: 17–30s
+measured on three runs, and the wheel used to wait for all of it behind a skeleton. The first
+pass's steps now go to the page at once (`on_partial` → the `partial` a poll carries) with the
+labels still searched for, and the missing steps are added when found. **What is handed over is
+final**: the search only adds missing steps and never rewrites one, the same rule as the header
+profile. Measured in the browser: three or four steps 3–4s after the run was stored, the rest 2–26s
+later.
+
+An advanced run built on a basic one (`based_on_run`, set by the API only when the engine did keep
+that run's profile and summary) takes that run's flow instead of writing it again: the wheel a
+reviewer had just read went back to a skeleton and could come back worded differently.

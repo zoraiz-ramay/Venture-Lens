@@ -27,8 +27,8 @@ from .web import _ddg_many
 from .llm import LLMClient
 from .config import KNOWN_PROGRAM_TIERS
 from . import programs as programs_mod
-from .text import (_clean_source_url, _norm, dedupe_people, founders_first, has_funding_signal, is_named_org,
-                   is_revenue_estimate, same_person)
+from .text import (_clean_source_url, _norm, company_names, company_spots, dedupe_people, founders_first,
+                   has_funding_signal, is_named_org, is_revenue_estimate, names_company, org_key, same_person)
 # Known startup programs for offline detection (matched case-insensitively).
 KNOWN_PROGRAMS = {
     "siemens xcelerator": "corporate_program",
@@ -331,7 +331,7 @@ def _word_match(needle: str) -> "re.Pattern":
 
 
 def _program_grounded(name: str, company: str, app_text: str,
-                      results: dict) -> tuple[str, str] | None:
+                      results: dict, own_host: str = "") -> tuple[str, str] | None:
     """Decide whether a program membership is actually tied to THIS startup.
 
     Returns ``(source_url, confidence)`` when grounded, or None when it is not:
@@ -364,13 +364,19 @@ def _program_grounded(name: str, company: str, app_text: str,
         for key, hits in results.items():
             for h in hits or []:
                 blob = (str(h.get("title", "")) + " " + str(h.get("body", ""))).lower()
-                if n_re.search(blob) and company in blob:
-                    if str(key).startswith("__site__"):
+                if n_re.search(blob) and names_company(blob, company):
+                    href = h.get("href", "") or ""
+                    # The company's own pages reach here two ways: fetched directly (__site__*),
+                    # and as ordinary search hits on its own domain. Both are the company speaking.
+                    # The second used to count as a third party, so Nebius's own "Partner program"
+                    # and "PhD Fellowship" pages corroborated themselves.
+                    host = _host(href) if own_host else ""
+                    if str(key).startswith("__site__") or (host and (host == own_host or host.endswith("." + own_host))):
                         # Remember, but keep scanning: a third-party hit outranks the site.
                         if fallback is None:
-                            fallback = h.get("href", "") or ""
+                            fallback = href
                     else:
-                        return (h.get("href", "") or "", "corroborated")
+                        return (href, "corroborated")
         if fallback is not None:
             return (fallback, "self_asserted")
     if n_re.search(app_text):            # self-claim in the startup's own application text
@@ -384,9 +390,10 @@ def _detect_programs(row: pd.Series, results: dict) -> list[dict]:
     so a genuine known-program mention never disappears if the LLM omitted it."""
     company = str(row.get("company_name", "")).strip().lower()
     app_text = _startup_text(row).lower()
+    own_host = _site_hint(row)
     found = []
     for name, ptype in KNOWN_PROGRAMS.items():
-        grounded = _program_grounded(name, company, app_text, results)
+        grounded = _program_grounded(name, company, app_text, results, own_host)
         if grounded is not None:
             src, conf = grounded
             found.append({"name": name.strip().title(), "type": ptype,
@@ -402,6 +409,7 @@ def _ground_programs(programs: list, row: pd.Series, results: dict) -> list[dict
     trusted. Prioritises correctness over recall: an unverifiable membership is removed."""
     company = str(row.get("company_name", "")).strip().lower()
     app_text = _startup_text(row).lower()
+    own_host = _site_hint(row)
     out, seen = [], set()
     for p in programs or []:
         if not isinstance(p, dict):
@@ -410,7 +418,7 @@ def _ground_programs(programs: list, row: pd.Series, results: dict) -> list[dict
         key = name.lower()
         if not name or key in seen:
             continue
-        grounded = _program_grounded(name, company, app_text, results)
+        grounded = _program_grounded(name, company, app_text, results, own_host)
         if grounded is None:
             continue
         src, conf = grounded
@@ -577,7 +585,7 @@ def _rel_grounded(blob: str, name: str, company: str) -> bool:
         if i == -1:
             return False
         seg = blob[max(0, i - _REL_WINDOW): i + len(name) + _REL_WINDOW]
-        if company in seg and _CUSTOMER_REL.search(seg):
+        if names_company(seg, company) and _CUSTOMER_REL.search(seg):
             return True
         start = i + 1
 
@@ -856,7 +864,6 @@ def _recheck_programs(prof: dict, row: pd.Series, company: str,
     improves without sacrificing correctness. No-op when programs already exist."""
     if prof.get("programs"):
         return
-    company_l = company.lower()
     queries = {
         "e1": f'{company} ("part of" OR member OR backed OR portfolio) ecosystem',
         "e2": f"{company} accelerator incubator cohort alumni program",
@@ -883,7 +890,7 @@ def _recheck_programs(prof: dict, row: pd.Series, company: str,
     if found:
         # Drop any "membership" that is just the company's own name echoed back.
         prof["programs"] = _dedupe_programs(
-            [p for p in found if str(p.get("name", "")).strip().lower() != company_l])
+            [p for p in found if str(p.get("name", "")).strip().lower() not in company_names(company)])
 
 
 def _recover_headline_facts(prof: dict, company: str, row: pd.Series, llm: LLMClient,
@@ -1788,7 +1795,7 @@ def _recover_investors(prof: dict, company: str, llm: LLMClient) -> None:
     for inv in data.get("investors") or []:
         name = str(inv.get("name", "") if isinstance(inv, dict) else inv).strip()
         url = _clean_source_url(inv.get("source_url") if isinstance(inv, dict) else "")
-        if name and len(name) <= 60 and url and any(name.lower() in b and company.lower() in b for b in blobs):
+        if name and len(name) <= 60 and url and any(name.lower() in b and names_company(b, company) for b in blobs):
             out.append({"name": name, "source_url": url})
     prof["investors"] = out
 
@@ -1816,7 +1823,7 @@ def refresh_team(company: str, row: pd.Series, llm: LLMClient) -> dict:
     except Exception:
         pass
     found = {k: prof.get(k) or [] for k in ("founders", "programs", "investors")}
-    return merge_team(found, web_team)
+    return {**merge_team(found, web_team), "searched": list(web_team.get("searched") or [])}
 
 
 # ------------------------------------------------------------- team & ecosystem from web search
@@ -1834,24 +1841,45 @@ def refresh_team(company: str, row: pd.Series, llm: LLMClient) -> dict:
 # that lists it. A page
 # that cannot be fetched supports nothing. LinkedIn URLs are never taken from here: the search
 # itself reports it cannot verify a profile's address, and a wrong one sends a reviewer elsewhere.
-# Two searches, run side by side: one asked for founders, programmes and partners at once ran past
-# the 90s web-search timeout on one of two tries and answered nothing; each half answers in ~60s.
+# Three searches, run side by side: one asked for founders, programmes and partners at once ran past
+# the 90s web-search timeout on one of two tries and answered nothing. Programmes and partners asked
+# together did the same for a company with more press: Humanoid's took 91s (cut off, so nothing) and
+# then 76s on the retry. So each list has its own search, and 150s rather than the default 90.
+TEAM_SEARCHES = ("founders", "programs", "partners")
+# Stored with the record (api lookup/team). A record of another version, or one whose searches did
+# not all answer, is searched again instead of being read as the company's team for good.
+# v3: a company is found under the name pages use, not only its registered one (text.company_names),
+# and what the company itself runs is left out; v2 records of such a company hold neither.
+TEAM_VERSION = "team-search-v3"
+_TEAM_WEB_TIMEOUT = 150.0
+# What a company runs is not what it is part of. Nebius's list came back as its own "Nebius for
+# Startups", its fellowships and the hackathons it hosts: each stands beside the company's name on
+# a page, so the page check passes them. Only the wording can tell the two apart, so the search and
+# the extraction are both told; the model may leave an entry out, never add one.
+_NOT_ITS_OWN = ("Leave out anything the company itself runs, hosts, organises or sponsors (its own "
+                "startup programme, fellowship, grants, awards, hackathons, partner programme).")
 _TEAM_WEB_PROMPTS = (
     "Search the web for {company}{site}. List every founder and co-founder with their role, education "
     "and previous employers. After each fact put the URL of the page it comes from. Say only what the "
     "pages state.",
-    "Search the web for {company}{site}. List every accelerator, incubator, startup programme, cohort, "
-    "award, prize or competition it is part of or won, and its research, university or corporate "
-    "partners (not investors). After each fact put the URL of the page it comes from. Say only what "
-    "the pages state.")
+    "Search the web for {company}{site}. List every accelerator, incubator, startup programme or cohort "
+    "it was admitted to, and every award, prize or competition it won. " + _NOT_ITS_OWN + " After each "
+    "fact put the URL of the page it comes from. Say only what the pages state.",
+    "Search the web for {company}{site}. List its research, university and corporate partners (not "
+    "investors). After each fact put the URL of the page it comes from. Say only what the pages state.")
 _TEAM_WEB_JSON = ('{"founders":[{"name":"","role":"","background":"","source_urls":[]}],'
                   '"programs":[{"name":"","type":"accelerator|incubator|program|award|competition","source_urls":[]}],'
                   '"partners":[{"name":"","type":"university|research|corporate","source_urls":[]}]}')
 _NEAR = 1500            # characters between a programme or partner and the company on one page
+_MAX_PAGES = 30         # pages read to check one search's items
 
 
 def search_team_web(company: str, website: str, llm: LLMClient) -> dict:
-    """{founders, programs, partners} found by the model's web search, each held by its own page."""
+    """{founders, programs, partners} found by the model's web search, each held by its own page.
+
+    ``searched`` names the lists whose search answered. A list missing from it was not looked for
+    (its search failed or timed out), which is not the same as a company that has none; {} when no
+    search answered at all."""
     if not (llm and llm.available and company):
         return {}
     site = f" ({website})" if website else ""
@@ -1859,14 +1887,16 @@ def search_team_web(company: str, website: str, llm: LLMClient) -> dict:
     def ask(prompt):
         # One retry: a web search that timed out or failed answers nothing at all.
         for _ in range(2):
-            answer = llm.web_answer(prompt.format(company=company, site=site), max_tokens=2000)
+            answer = llm.web_answer(prompt.format(company=company, site=site), max_tokens=2000,
+                                    timeout=_TEAM_WEB_TIMEOUT)
             if answer and str(answer.get("text") or "").strip():
                 return str(answer["text"])
         return ""
     with concurrent.futures.ThreadPoolExecutor(max_workers=len(_TEAM_WEB_PROMPTS)) as ex:
         # The caller's context, copied per search: it carries the usage log and the cache bypass.
         futures = [ex.submit(contextvars.copy_context().run, ask, pr) for pr in _TEAM_WEB_PROMPTS]
-        notes = "\n\n".join(t for t in (f.result() for f in futures) if t)
+        answers = [f.result() for f in futures]
+    notes = "\n\n".join(t for t in answers if t)
     if not notes:
         return {}
     data = LLMClient.parse_json(llm.complete(
@@ -1875,6 +1905,7 @@ def search_team_web(company: str, website: str, llm: LLMClient) -> dict:
         "the notes give for it (a founder's background often comes from a different page than the role). "
         "Background: education and previous employers in one short line, only as the notes state them. "
         "Programme names as the programme calls itself (e.g. \"XPRENEURS\", not \"XPRENEURS Batch 15\"). "
+        "Programmes are the ones the company was admitted to or won. " + _NOT_ITS_OWN + " "
         "One partner per entry, named as the page names it. Investors are not partners. Leave out "
         "anything without a URL.\n"
         "Return ONLY JSON: " + _TEAM_WEB_JSON,
@@ -1882,11 +1913,17 @@ def search_team_web(company: str, website: str, llm: LLMClient) -> dict:
         max_tokens=1500, reasoning="none"))
     if not isinstance(data, dict):
         return {}
-    urls = {u for k in ("founders", "programs", "partners") for i in data.get(k) or [] for u in _urls_of(i)}
-    pages = _read_pages(urls)
+    # Every item's first page before any item's second: read in set order and cut at twelve, six
+    # of Humanoid's eighteen pages were never fetched, and a page that is not read supports
+    # nothing — its award, a partner and the founder's background were dropped unchecked.
+    cited = [_urls_of(i) for k in TEAM_SEARCHES for i in data.get(k) or []]
+    pages = _read_pages([urls[rank] for rank in range(max(map(len, cited), default=0))
+                         for urls in cited if len(urls) > rank])
     own = _host(website)
     name = company.casefold()
-    out: dict = {"founders": [], "programs": [], "partners": []}
+    ours = company_names(company)       # the company is not its own partner, under either name
+    out: dict = {"founders": [], "programs": [], "partners": [],
+                 "searched": [k for k, text in zip(TEAM_SEARCHES, answers) if text]}
     for f in data.get("founders") or []:
         person = str(f.get("name") or "").strip() if isinstance(f, dict) else ""
         # A founder needs a page naming them at this company. Their background may come from another
@@ -1894,7 +1931,7 @@ def search_team_web(company: str, website: str, llm: LLMClient) -> dict:
         # startup (Kremer's HEC Paris profile does not) — and that page is linked as its source.
         named = [(u, pages[u].casefold()) for u in _urls_of(f) if pages.get(u)]
         named = [(u, page) for u, page in named if person and _names_in(person, page)]
-        held = [(u, page) for u, page in named if name in page]
+        held = [(u, page) for u, page in named if names_company(page, company)]
         if not held:
             continue
         entry = {"name": person, "role": "", "background": "", "linkedin": "", "source_url": held[0][0]}
@@ -1911,18 +1948,20 @@ def search_team_web(company: str, website: str, llm: LLMClient) -> dict:
             if not isinstance(item, dict):
                 continue
             label = str(item.get("name") or "").strip()
-            url = next((u for u in _urls_of(item) if pages.get(u) and label and label.casefold() != name
-                        and _tied(label, name, pages[u].casefold(), u)), "")
-            if not url:
+            # The longest form of the name any of its pages holds, and the page that holds it.
+            held, url = max(((_held_label(label, name, pages[u].casefold(), u), u) for u in _urls_of(item)
+                             if pages.get(u) and label and label.casefold() not in ours),
+                            key=lambda found: len(found[0]), default=("", ""))
+            if not held or held.casefold() in ours:
                 continue
-            entry = {"name": label, "type": str(item.get("type") or ("program" if key == "programs" else "partner")).strip(),
+            entry = {"name": held, "type": str(item.get("type") or ("program" if key == "programs" else "partner")).strip(),
                      "source_url": url}
             if key == "programs":
                 # The company's own pages claim a membership; anyone else's corroborate it (score.py
                 # discounts the claim).
                 entry["confidence"] = "self_asserted" if own and _host(url) == own else "corroborated"
-                entry["prestige"] = _program_tier_offline(label)
-            if not any(_program_key(e["name"]) == _program_key(label) for e in out[key]):
+                entry["prestige"] = _program_tier_offline(held)
+            if not any(_program_key(e["name"]) == _program_key(held) for e in out[key]):
                 out[key].append(entry)
     return out
 
@@ -1937,7 +1976,7 @@ def _urls_of(item) -> list[str]:
 def _read_pages(urls) -> dict:
     """{url: visible text} for each page that could be fetched (web._fetch_with_url, SSRF-guarded)."""
     from . import web
-    urls = [u for u in dict.fromkeys(urls) if str(u).startswith("http")][:12]
+    urls = [u for u in dict.fromkeys(urls) if str(u).startswith("http")][:_MAX_PAGES]
     if not urls:
         return {}
     with concurrent.futures.ThreadPoolExecutor(max_workers=len(urls)) as ex:
@@ -1984,7 +2023,7 @@ def _tied(label: str, company: str, page: str, url: str = "") -> bool:
     XPRENEURS Batch 15 page has the name after 1,700 characters of site menu and Radical Dot 1,860
     characters further on. Being first on a page is not enough — page text cannot tell a heading
     from an article that opens on "Y Combinator funds many startups" and lists the company later."""
-    if company not in page:
+    if not names_company(page, company):
         return False
     slug = re.sub(r"[^a-z0-9]", "", label.casefold())
     if len(slug) >= 5 and slug in re.sub(r"[^a-z0-9]", "", str(url).casefold()):
@@ -1993,8 +2032,47 @@ def _tied(label: str, company: str, page: str, url: str = "") -> bool:
     spots = [m.start() for m in pattern.finditer(page)]
     if not spots:
         return False
-    at = [m.start() for m in re.finditer(re.escape(company), page)]
+    at = company_spots(page, company)
     return any(abs(a - b) <= _NEAR for a in spots for b in at)
+
+
+# Where a label's name ends and a qualifier starts: punctuation, "powered by", or a year.
+_LABEL_BREAK = re.compile(r"\s*(?:[,;:()]|\s[\u2014\u2013-]\s|\bpowered by\b)\s*|\s+(?=(?:19|20)\d{2}\b)", re.I)
+
+
+def _held_label(label: str, company: str, page: str, url: str = "") -> str:
+    """``label`` as the page holds it, or '' when the page does not tie it to the company.
+
+    The search names a programme with qualifiers the page writes apart or not at all: "STARTUP
+    AUTOBAHN, powered by Plug and Play" on the organiser's page listing Humanoid, "TechRound100
+    2026" on a page headed "TechRound 100". Matched only whole, both were dropped. So a label not
+    found whole is held by its name part — tied to the company exactly as a whole label is — and
+    keeps the qualifiers that follow only as far as the page carries them: what is shown is never
+    more than the page says. A one-word name under eight letters is still matched whole: "Award"
+    near the company with "Robotics" elsewhere on the page holds nothing."""
+    if _tied(label, company, page, url):
+        return label
+    parts, start = [], 0
+    for m in [*_LABEL_BREAK.finditer(label), None]:
+        text = label[start:m.start() if m else len(label)].strip()
+        if text:
+            parts.append((m.start() if m else len(label), text.casefold()))
+        start = m.end() if m else start
+    if len(parts) < 2:
+        return ""
+    end, head = parts[0]
+    if len(head.split()) < 2 and len(re.sub(r"[^a-z0-9]", "", head)) < 8:
+        return ""
+    if not _tied(head, company, page, url):
+        return ""
+    for stop, part in parts[1:]:
+        if not _word_match(part).search(page):
+            break
+        end = stop
+    else:
+        return label
+    cut = label[:end].strip()
+    return cut + ")" * (cut.count("(") - cut.count(")"))
 
 
 # A background that says only that there is none: the evaluation's extraction wrote "Dr. Andreas
@@ -2065,7 +2143,7 @@ def merge_team(base: dict, *more: dict) -> dict:
                 elif key == "programs":
                     known = any(_program_key(item.get("name", "")) == _program_key(m.get("name", "")) for m in merged)
                 else:
-                    known = any(str(item["name"]).strip().lower() == str(m.get("name", "")).strip().lower() for m in merged)
+                    known = any(org_key(item["name"]) == org_key(m.get("name", "")) for m in merged)
                 if not known:
                     item = {**item, "new": n == len(more) - 1 and len(more) > 1}
                     if key in ("founders", "key_team", "advisors") and says_nothing(item.get("background"), item.get("name", "")):

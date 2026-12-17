@@ -19,7 +19,7 @@ import json
 import re
 
 from . import config, web
-from .text import parse_money
+from .text import company_names, names_company, parse_money
 
 _SCOPE = "Make sure it is this company and not a namesake. "
 _TRANSCRIBE = ("Transcribe the research below into JSON. Copy every value exactly as written in the "
@@ -274,12 +274,14 @@ def _aggregate(rounds: list, allowed: dict, company: str) -> list:
     """Per investor, from the rounds: what it backed, the rounds' total in EUR, and their sources.
     The company's own backers are marked — listed on the profile, or in one of the company's rounds."""
     by = {}
+    ours = company_names(company)
     for r in rounds:
-        own = _norm(company) and _norm(company) in _norm(r["company"])
+        # A round's company is named as the pages name it ("Nebius"), not as it is registered.
+        own = names_company(r["company"], company)
         for name in dict.fromkeys(r["lead_investors"] + r["investors"]):
             # Nor is the company itself: "Humanoid" came back as an investor in Agility's round (another
             # firm of that name), and on this company's map it read as the company backing a rival.
-            if _NOT_AN_INVESTOR.match(name.strip()) or _norm(name) == _norm(company):
+            if _NOT_AN_INVESTOR.match(name.strip()) or _norm(name) in ours:
                 continue
             key = _norm(name)
             row = by.setdefault(key, {"name": _listed(name, allowed) or name, "total_eur": 0.0, "rounds": [],
@@ -388,7 +390,7 @@ def _clean_investor_rounds(data: dict, text: str, cited, allowed: dict, company:
 def _clean_investor_industry(data: dict, text: str, cited, allowed: dict, company: str = "", extra=None) -> dict:
     rounds = _clean_rounds(data, text, cited)
     for row in _own_rounds(extra, company):
-        if not any(_norm(r["company"]) == _norm(company) and _eur(r["amount"]) == row["eur"] for r in rounds):
+        if not any(_norm(r["company"]) in company_names(company) and _eur(r["amount"]) == row["eur"] for r in rounds):
             rounds.append(row)
     investors = _aggregate(rounds, allowed, company)
     if not investors:

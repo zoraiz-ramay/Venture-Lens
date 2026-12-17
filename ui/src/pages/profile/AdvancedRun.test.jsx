@@ -36,9 +36,9 @@ describe("AdvancedRun", () => {
     rerender(<AdvancedRun job={job({ summary: "x", profile_researching: false })} onRun={onRun} />);
     expect(screen.queryByRole("button")).toBeNull();
     expect(screen.getByRole("progressbar")).toHaveAttribute("aria-valuetext", expect.stringContaining("Checking its claims"));
-    // Only what has started is written: the research, done, and the step under way, last.
+    // Only what has started is written: the profile it starts from, done, and the step under way, last.
     expect(screen.getAllByRole("listitem").map((li) => li.textContent.replace(/^check/, ""))).toEqual([
-      "Researching the company again (done)", "Checking its claims against independent sources… (in progress)"]);
+      "Starting from the profile already researched (done)", "Checking its claims against independent sources… (in progress)"]);
     expect(screen.getByRole("status")).toHaveTextContent("Step 2 of 9");
   });
 
@@ -47,7 +47,7 @@ describe("AdvancedRun", () => {
     rerender(<AdvancedRun job={job({ summary: "x", profile_researching: false, trend: {} })} onRun={() => {}} />);
     rerender(<AdvancedRun job={job({ summary: "x", profile_researching: false, trend: {}, verification: {} })} onRun={() => {}} />);
     const lines = screen.getAllByRole("listitem").map((li) => li.textContent.replace(/^check/, "").replace(/ \((done|in progress)\)$/, ""));
-    expect(lines).toEqual(["Researching the company again", "Analysing the market: trend, size and competitors",
+    expect(lines).toEqual(["Starting from the profile already researched", "Analysing the market: trend, size and competitors",
       "Checking its claims against independent sources", "Matching Siemens tools to what it does…"]);
   });
 

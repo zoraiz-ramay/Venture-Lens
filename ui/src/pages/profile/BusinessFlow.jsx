@@ -21,13 +21,19 @@ const cache = new Map();
 // The request for a run already on its way. A second mount while it is pending — React's dev-mode
 // double effect, or the profile re-rendering — waits for it instead of sending another: the first
 // view of a run is a model call, and the database held two copies of the flow for eight runs.
+// Every mount still hears what the request reports while it runs.
 const inflight = new Map();
 
-function loadFlow(runId) {
-  if (!inflight.has(runId)) {
-    inflight.set(runId, api.runBusinessFlow(runId).finally(() => inflight.delete(runId)));
+function loadFlow(runId, onPartial) {
+  let entry = inflight.get(runId);
+  if (!entry) {
+    const hear = new Set();
+    entry = { hear, promise: api.runBusinessFlow(runId, (reported) => hear.forEach((f) => f(reported)))
+      .finally(() => inflight.delete(runId)) };
+    inflight.set(runId, entry);
   }
-  return inflight.get(runId);
+  if (onPartial) entry.hear.add(onPartial);
+  return entry.promise;
 }
 
 function numberSources(steps) {
@@ -82,23 +88,29 @@ export default function BusinessFlow({ res }) {
   const runId = res?.run_id ?? null;
   const [state, setState] = useState(() => (cache.has(runId) ? { data: cache.get(runId) } : { loading: runId != null }));
   useEffect(() => {
-    if (runId == null || cache.has(runId)) return undefined;
+    // The section can outlive the run it was drawn for (a refresh keeps the page mounted while the
+    // run under it changes): a run without an id shows nothing of the last one's, a cached one its own.
+    if (runId == null) { setState({}); return undefined; }
+    if (cache.has(runId)) { setState({ data: cache.get(runId) }); return undefined; }
     let live = true;
     setState({ loading: true });
-    loadFlow(runId)
+    // The steps the run's own research covers arrive first (~4s) and are drawn at once; the ones it
+    // leaves out are searched for (~20s) and added when found. Nothing drawn is rewritten.
+    loadFlow(runId, (reported) => { if (live && reported?.partial?.steps?.length) setState({ loading: true, partial: reported.partial }); })
       .then((data) => { cache.set(runId, data); if (live) setState({ data }); })
       .catch((e) => { if (live) setState({ error: e.message }); });
     return () => { live = false; };
   }, [runId]);
 
   const data = state.data;
-  const steps = data?.status === "ok" ? distinctSteps(data.steps) : [];
+  const filling = !data && state.partial ? state.partial : null;
+  const steps = data?.status === "ok" ? distinctSteps(data.steps) : filling ? distinctSteps(filling.steps) : [];
   const { list, refs } = numberSources(steps);
   return (
     <Section id="profile-how-it-works" className="panel biz-section">
       <h3>How this startup works</h3>
       {runId == null && <p className="muted">Available once the evaluation has finished.</p>}
-      {state.loading && (
+      {state.loading && !filling && (
         <div className="biz-skeleton" role="status" aria-label="Writing how this startup works">
           <span className="biz-skeleton-wheel" /><span className="biz-skeleton-text" />
         </div>
@@ -107,6 +119,10 @@ export default function BusinessFlow({ res }) {
       {data && data.status !== "ok" && <p className="muted" role="status">{data.message}</p>}
       {steps.length > 0 && (
         <BusinessWheel steps={steps} refs={refs} sources={list} company={res?.company || "This startup"} icons={ICON} />
+      )}
+      {filling && (
+        <p className="muted biz-filling" role="status"><span className="spinner" aria-hidden="true" />{" "}
+          Still looking for: {(filling.searching || []).join(", ").toLowerCase() || "the remaining steps"}.</p>
       )}
     </Section>
   );

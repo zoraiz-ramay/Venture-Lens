@@ -10,9 +10,13 @@ import Icon from "../../components/Icon.jsx";
    Progress is read from the job's partial result (api/jobs.py): each part of the evaluation is
    stored as it lands, so a step is done when its part has arrived. Nothing is estimated from time;
    the bar moves when the work does. The steps are in the order the pipeline usually finishes them
-   (core/pipeline.py), but they run concurrently, so a later one can tick before an earlier one. */
+   (core/pipeline.py), but they run concurrently, so a later one can tick before an earlier one.
+
+   The first step is not research: an advanced search of a company whose basic run is on the page
+   starts from that run's profile, summary and tool match (core/pipeline.evaluate `basis`) and adds
+   what it lacks. It used to read "Researching the company again", and did. */
 export const STEPS = [
-  { id: "research", label: "Researching the company again",
+  { id: "research", label: "Starting from the profile already researched",
     done: (p) => Boolean(p.summary) && p.profile_researching === false },
   { id: "verify", label: "Checking its claims against independent sources", done: (p) => "verification" in p },
   { id: "fit", label: "Matching Siemens tools to what it does", done: (p) => "fit" in p },

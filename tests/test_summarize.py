@@ -31,6 +31,15 @@ def test_a_factual_negative_about_the_company_is_kept():
     assert drop_filler(text) == text
 
 
+def test_a_full_stop_inside_a_sentence_costs_nothing():
+    """Nebius's summary came back as "V. is a Dutch AI cloud company.": everything before a stop
+    that does not end a sentence was dropped."""
+    text = ("Nebius Group N.V. is a Dutch AI cloud company with $15.5 billion in contracts; see nebius.com. "
+            "It operates worldwide.")
+    assert drop_filler(text) == text
+    assert drop_filler(text + " The provided information does not specify its customers.") == text
+
+
 def test_the_model_reply_is_cleaned_before_it_becomes_the_summary():
     row = pd.Series({"company_name": "Acme", "short_description": "Sensors."})
     llm = _LLM("Acme sells sensors. The available data does not mention customers.")

@@ -224,7 +224,15 @@
     {
       "method": "runBusinessFlow",
       "args": [
-        "runId"
+        "runId",
+        "onPartial"
+      ]
+    },
+    {
+      "method": "runSiemensFit",
+      "args": [
+        "runId",
+        "onProgress"
       ]
     },
     {
@@ -1032,7 +1040,7 @@
     },
     {
       "path": "ui/src/pages/profile/AdvancedRun.jsx",
-      "lines": 124,
+      "lines": 128,
       "exports": [
         "AdvancedRun",
         "STEPS",
@@ -1080,29 +1088,31 @@
     },
     {
       "path": "ui/src/pages/profile/BusinessFlow.jsx",
-      "lines": 114,
+      "lines": 130,
       "exports": [
         "BusinessFlow",
         "distinctSteps"
       ],
       "css_classes": [
+        "biz-filling",
         "biz-section",
         "biz-skeleton",
         "biz-skeleton-text",
         "biz-skeleton-wheel",
         "muted",
-        "panel"
+        "panel",
+        "spinner"
       ]
     },
     {
       "path": "ui/src/pages/profile/BusinessFlow.test.jsx",
-      "lines": 183,
+      "lines": 244,
       "exports": [],
       "css_classes": []
     },
     {
       "path": "ui/src/pages/profile/BusinessWheel.jsx",
-      "lines": 112,
+      "lines": 116,
       "exports": [
         "BusinessWheel",
         "spinTo"
@@ -1141,6 +1151,33 @@
         "muted",
         "panel",
         "status-dot"
+      ]
+    },
+    {
+      "path": "ui/src/pages/profile/FitProgress.jsx",
+      "lines": 110,
+      "exports": [
+        "FIT_STEPS",
+        "FitProgress",
+        "fitProgress",
+        "useSiemensFit"
+      ],
+      "css_classes": [
+        "adv-step-mark",
+        "adv-steps",
+        "btn",
+        "fit-progress",
+        "fit-progress-error",
+        "fit-progress-now",
+        "fit-progress-ring",
+        "fit-step-detail",
+        "fit-steps",
+        "panel",
+        "score-card",
+        "score-card-head",
+        "secondary",
+        "spinner",
+        "sr-only"
       ]
     },
     {
@@ -1316,7 +1353,7 @@
     },
     {
       "path": "ui/src/pages/profile/ProfileFit.jsx",
-      "lines": 50,
+      "lines": 67,
       "exports": [
         "ProfileFit"
       ],
@@ -1329,7 +1366,7 @@
     },
     {
       "path": "ui/src/pages/profile/ProfileFit.test.jsx",
-      "lines": 58,
+      "lines": 134,
       "exports": [],
       "css_classes": []
     },
@@ -2014,7 +2051,7 @@
     },
     {
       "path": "ui/src/pages/profile/TeamSection.jsx",
-      "lines": 149,
+      "lines": 164,
       "exports": [
         "TeamSection"
       ],
@@ -2038,12 +2075,13 @@
         "team-cols",
         "team-head",
         "team-main",
-        "team-mine"
+        "team-mine",
+        "team-status"
       ]
     },
     {
       "path": "ui/src/pages/profile/TeamSection.test.jsx",
-      "lines": 192,
+      "lines": 210,
       "exports": [],
       "css_classes": []
     },
@@ -2103,7 +2141,7 @@
     },
     {
       "path": "ui/src/pages/Profile.jsx",
-      "lines": 301,
+      "lines": 324,
       "exports": [
         "Profile"
       ],
@@ -2138,7 +2176,7 @@
     },
     {
       "path": "ui/src/pages/Profile.test.jsx",
-      "lines": 493,
+      "lines": 534,
       "exports": [],
       "css_classes": []
     },
@@ -2261,9 +2299,9 @@
   ],
   "totals": {
     "routes": 7,
-    "api_methods": 51,
+    "api_methods": 52,
     "design_tokens": 94,
-    "jsx_files": 122,
-    "jsx_lines": 13857
+    "jsx_files": 123,
+    "jsx_lines": 14242
   }
 }

@@ -49,12 +49,43 @@ def test_third_party_evidence_outranks_a_site_claim():
     assert _program_grounded("nvidia inception", "acme", "", combined)[1] == "corroborated"
 
 
+def test_a_search_hit_on_the_companys_own_domain_is_its_own_claim():
+    """Nebius's "Partner program" page came back from the search, not the site fetch, and so
+    corroborated itself."""
+    own_hit = {"q": [{"title": "Acme partners", "body": "acme is part of the nvidia inception program",
+                      "href": "https://www.acme.com/partners"}]}
+    assert _program_grounded("nvidia inception", "acme", "", own_hit, "acme.com") == (
+        "https://www.acme.com/partners", "self_asserted")
+    row = pd.Series({"company_name": "Acme", "website": "https://acme.com"})
+    assert _ground_programs([{"name": "NVIDIA Inception"}], row, own_hit)[0]["confidence"] == "self_asserted"
+    assert _ground_programs([{"name": "NVIDIA Inception"}], row, {**own_hit, **_THIRD_PARTY})[0]["confidence"] == "corroborated"
+
+
 def test_ungrounded_membership_is_still_dropped():
     """The split must not weaken the co-occurrence gate that prevents false memberships."""
     directory = {"q": [{"title": "Top 100 startups in NVIDIA Inception",
                         "body": "beta corp, gamma gmbh and others", "href": "https://dir/x"}]}
     assert _program_grounded("nvidia inception", "acme", "", directory) is None
     assert _program_grounded("nvidia inception", "acme", "", {}) is None
+
+
+def test_a_registered_name_is_found_under_the_name_pages_use():
+    """Nebius resolved as "Nebius Group N.V."; no page writes that, so it kept no customer or programme."""
+    from core.profile import _ground_customers
+    row = pd.Series({"company_name": "Nebius Group N.V."})
+    news = {"q": [{"title": "Meta signs with Nebius", "body": "Meta is a customer of Nebius for AI compute, "
+                   "and Nebius joined NVIDIA Inception.", "href": "https://news.example/nebius"}]}
+    assert _ground_customers(["Meta"], row, news) == ["Meta"]
+    assert _program_grounded("nvidia inception", "nebius group n.v.", "", news) == (
+        "https://news.example/nebius", "corroborated")
+    # Only the legal form and "Group" are dropped, and the shorter name must stand as a word.
+    other = {"q": [{"title": "Nebiusphere", "body": "Meta is a customer of Nebiusphere. Nebiusphere joined "
+                    "NVIDIA Inception.", "href": "https://news.example/other"}]}
+    assert _ground_customers(["Meta"], row, other) == []
+    assert _program_grounded("nvidia inception", "nebius group n.v.", "", other) is None
+    robotics = pd.Series({"company_name": "Neura Robotics GmbH"})
+    neura = {"q": [{"title": "Kawasaki", "body": "Kawasaki is a customer of Neura.", "href": "https://x.example"}]}
+    assert _ground_customers(["Kawasaki"], robotics, neura) == []          # "Robotics" is part of the name
 
 
 def test_detect_and_ground_programs_carry_the_confidence_label():

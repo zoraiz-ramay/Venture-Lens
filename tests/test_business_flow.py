@@ -84,7 +84,7 @@ def test_two_first_views_at_once_make_one_model_call(monkeypatch, poll):
     from api import main
     saved, calls = [], []
 
-    def slow_flow(res, llm):
+    def slow_flow(res, llm, on_partial=None):
         calls.append(1)
         time.sleep(0.3)
         return {"status": "ok", "steps": [], "version": B.VERSION}
@@ -159,6 +159,97 @@ def test_a_found_passage_still_has_to_carry_the_sentence(monkeypatch):
     assert [x["id"] for x in out["steps"]] == ["problem", "offer"]
 
 
+def test_the_steps_the_research_covers_are_handed_over_before_the_missing_ones_are_searched_for(monkeypatch):
+    """Looking for a missing step took 20s on Unitree; nothing was shown until it had finished."""
+    order = []
+    monkeypatch.setattr(B.web, "fetch_site_text", lambda host, *a, **k: order.append("search") or SITE)
+    early = []
+    out = B.business_flow(THIN, _Model(), on_partial=lambda flow: order.append("partial") or early.append(flow))
+    assert order[0] == "partial" and "search" in order
+    first = early[0]
+    assert first["status"] == "ok" and [s["id"] for s in first["steps"]] == ["problem", "offer"]
+    assert first["searching"] == ["How it works", "Who buys it", "How it makes money"]
+    # What was handed over is final: the search adds steps and rewrites none.
+    assert [s["id"] for s in out["steps"]] == ["problem", "offer", "money"]
+    assert out["steps"][:2] == first["steps"] and "searching" not in out
+
+
+def test_a_search_never_rewrites_a_step_already_written(monkeypatch):
+    monkeypatch.setattr(B.web, "fetch_site_text", lambda host, *a, **k: SITE)
+
+    class Rewrites(_Model):
+        def complete(self, prompt, **kw):
+            if self.prompts:
+                self.prompts.append(prompt)
+                return json.dumps({"offer": {"text": "It sells chemical building blocks to manufacturers.", "citations": ["S1"]},
+                                   "money": {"text": "It sells its chemical building blocks to manufacturers under "
+                                                     "long-term offtake supply contracts.", "citations": ["S1"]}})
+            return super().complete(prompt, **kw)
+    out = B.business_flow(THIN, Rewrites())
+    assert out["steps"][1]["text"] == "It converts plastic waste into chemical building blocks."      # the first pass's
+    assert [s["id"] for s in out["steps"]] == ["problem", "offer", "money"]
+
+
+def test_one_step_is_not_handed_over_or_a_complete_story_announced_as_partial(monkeypatch):
+    early = []
+    s, _ = ids()
+    B.business_flow(RUN, model({"problem": {"text": "Mixed plastic waste cannot be recycled today.", "citations": [s]}}),
+                    on_partial=early.append)
+    assert early == []          # one sentence is not a story, partial or not
+
+
+def test_the_page_is_told_the_first_steps_while_the_rest_are_searched_for(monkeypatch, poll):
+    import threading
+    from fastapi.testclient import TestClient
+    from api import main
+    saved, release = [], threading.Event()
+    first = {"version": B.VERSION, "status": "ok", "message": "", "searching": ["How it makes money"],
+             "steps": [{"id": "problem", "label": "The problem", "text": "x", "sources": []},
+                       {"id": "offer", "label": "What they offer", "text": "y", "sources": []}]}
+    final = {"version": B.VERSION, "status": "ok", "message": "",
+             "steps": first["steps"] + [{"id": "money", "label": "How it makes money", "text": "z", "sources": []}]}
+
+    def flow(res, llm, on_partial=None):
+        on_partial(first)
+        release.wait(5)
+        return final
+    monkeypatch.setattr("core.business_flow.business_flow", flow)
+    monkeypatch.setattr(main, "_run_for", lambda run_id, user: {"company": "Flowpart GmbH"})
+    monkeypatch.setattr(main.store, "latest_enrichment", lambda company, kind, run_id=None: saved[-1] if saved else None)
+    monkeypatch.setattr(main.store, "save_enrichment", lambda company, kind, payload, **kw: saved.append(payload))
+    client = TestClient(main.app)
+    client.get("/api/auth/login", follow_redirects=False)
+    csrf = {"X-CSRF-Token": client.cookies.get("sea_csrf")}
+    waiting = client.post("/api/runs/7310/business-flow", headers=csrf).json()
+    for _ in range(200):
+        if waiting.get("partial"):
+            break
+        waiting = client.post("/api/runs/7310/business-flow", headers=csrf).json()
+    assert waiting["pending"] is True and waiting["partial"] == first
+    release.set()
+    done = poll(client, "/api/runs/7310/business-flow", csrf).json()
+    assert [s["id"] for s in done["steps"]] == ["problem", "offer", "money"] and "pending" not in done
+    assert len(saved) == 1 and "searching" not in saved[0]
+
+
+def test_an_advanced_run_built_on_a_basic_one_takes_its_flow_instead_of_writing_it_again(monkeypatch):
+    from fastapi.testclient import TestClient
+    from api import main
+    flows = {41: {"version": B.VERSION, "status": "ok", "steps": [{"id": "problem"}, {"id": "offer"}],
+                  "stored_at": "2026-12-16T10:00:00+00:00", "from_store": True}}
+    monkeypatch.setattr("core.business_flow.business_flow", lambda *a, **kw: pytest.fail("written again"))
+    monkeypatch.setattr(main, "_run_for", lambda run_id, user: {"company": "Basis GmbH", "based_on_run": 41})
+    monkeypatch.setattr(main.store, "latest_enrichment", lambda company, kind, run_id=None: flows.get(run_id))
+    monkeypatch.setattr(main.store, "save_enrichment",
+                        lambda company, kind, payload, run_id=None, **kw: flows.__setitem__(run_id, payload))
+    client = TestClient(main.app)
+    client.get("/api/auth/login", follow_redirects=False)
+    csrf = {"X-CSRF-Token": client.cookies.get("sea_csrf")}
+    out = client.post("/api/runs/42/business-flow", headers=csrf).json()
+    assert [s["id"] for s in out["steps"]] == ["problem", "offer"]
+    assert flows[42]["steps"] == flows[41]["steps"] and "stored_at" not in flows[42]      # kept as this run's own
+
+
 def test_a_complete_story_searches_nothing(monkeypatch):
     s, m = ids()
     calls = []
@@ -208,3 +299,15 @@ def test_an_unreadable_page_counts_only_when_the_provider_cited_it(monkeypatch):
     assert search_steps("Radical Dot", "", ["money"], _Searcher(ANSWER)) == []
     cited = _Searcher(ANSWER, [{"title": "t", "url": "https://startups.test/radical-dot/"}])
     assert [u for u, _ in search_steps("Radical Dot", "", ["money"], cited)] == ["https://startups.test/radical-dot"]
+
+
+def test_a_sentences_citation_markup_is_not_part_of_what_it_says(monkeypatch):
+    """The gateway cites inline. The address's digits ("34000-pre-orders-2-4-billion") were read as
+    numbers the sentence states, the page says "34,000", and how Humanoid makes money was dropped."""
+    url = "https://news.test/34000-pre-orders-2-4-billion-pipeline"
+    answer = ("Humanoid offers its robots to businesses through direct sales and a Robot-as-a-Service model. "
+              f"[1] ([news.test]({url}))[1]\n\n**Sources**\n\n[1] Interview: {url}")
+    page = "34,000 pre-orders. Humanoid sells robots to businesses by direct sales or as a Robot-as-a-Service model."
+    monkeypatch.setattr(B, "_read_pages", lambda urls: {u: page for u in urls})
+    assert search_steps("Humanoid", "", ["money"], _Searcher(answer)) == [
+        (url, "Humanoid offers its robots to businesses through direct sales and a Robot-as-a-Service model.")]

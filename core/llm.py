@@ -778,6 +778,13 @@ def _gemini_grounded(client: "LLMClient", prompt: str, system: str, max_tokens: 
 _GPT_NO_NONE = re.compile(r"^gpt-5(-mini|-nano)?$", re.I)
 
 
+def _search_effort(effort: str, allowed: list | None) -> str:
+    """``effort`` if this model accepts it, else the lowest it accepts that web_search also does."""
+    if not allowed or effort in allowed:
+        return effort
+    return next((e for e in allowed if e != "minimal"), allowed[0])
+
+
 def _openai_web_search(client: "LLMClient", prompt: str, system: str, max_tokens: int,
                        thinking_budget: Optional[int] = None, timeout: Optional[float] = None) -> Optional[dict]:
     ceiling = max(max_tokens, LLM_MIN_BUDGET)
@@ -788,11 +795,29 @@ def _openai_web_search(client: "LLMClient", prompt: str, system: str, max_tokens
     # thinking_budget=0 is a search that only lists pages; reasoning first measured 4.5s against
     # 3.5s without, for the same eleven sources.
     if thinking_budget == 0 and _GPT_REASONING.match(client.model or ""):
-        extra["reasoning"] = {"effort": "low" if _GPT_NO_NONE.match(client.model) else "none"}
-    resp = client._client.responses.create(
-        model=client.model, tools=[{"type": "web_search"}], instructions=system or None,
-        input=prompt, timeout=timeout or WEB_SEARCH_TIMEOUT,
-        max_output_tokens=ceiling + headroom, **extra)
+        extra["reasoning"] = {"effort": _search_effort(
+            "low" if _GPT_NO_NONE.match(client.model) else "none", _EFFORTS.get(client.model))}
+
+    def create():
+        return client._client.responses.create(
+            model=client.model, tools=[{"type": "web_search"}], instructions=system or None,
+            input=prompt, timeout=timeout or WEB_SEARCH_TIMEOUT,
+            max_output_tokens=ceiling + headroom, **extra)
+    try:
+        resp = create()
+    except Exception as e:
+        # gpt-6.2-sol refuses effort "none" with a 400. complete() learnt that floor from its own
+        # refusal; this path did not, so every evidence search of a run failed in half a second
+        # and the profile was written from no web results at all. Learn it here too, once.
+        asked = (extra.get("reasoning") or {}).get("effort")
+        allowed = _supported_efforts(e)
+        if not asked or not allowed or asked in allowed:
+            raise
+        _EFFORTS[client.model] = allowed
+        extra["reasoning"] = {"effort": _search_effort(asked, allowed)}
+        log.warning("web search on %s refused reasoning effort %r; using %r from now on",
+                    client.model, asked, extra["reasoning"]["effort"])
+        resp = create()
     # Search results and the answer share the ceiling; one that ran out answers only in part.
     if getattr(resp, "status", "") == "incomplete" and ceiling < LLM_MAX_BUDGET:
         log.warning("web-search answer incomplete at %d tokens; retrying", ceiling)

@@ -12,10 +12,14 @@ const FILLER = new RegExp([
   String.raw`\bno\s+(?:further\s+|additional\s+)?(?:information|details?)\s+(?:is|are|was|were)\s+(?:provided|available|given)\b`,
 ].join("|"), "i");
 
+/* Split at sentence ends and joined again, so nothing but a filler sentence is touched. Sentences
+   used to be collected by pattern, and a full stop inside one — "N.V.", "nebius.com", "$15.5
+   billion" — matched none, so the text before it was dropped: Nebius's summary read "V. is a Dutch
+   AI cloud company." A stop followed by a lower-case word is an abbreviation, not an end. */
 export function dropFiller(text) {
   const s = String(text || "").trim();
   if (!s) return "";
-  const sentences = s.match(/[^.!?]+(?:[.!?]+(?=\s|$)|$)/g) || [s];
+  const sentences = s.split(/(?<=[.!?])\s+(?=[^a-z])/);
   return sentences.filter((x) => !FILLER.test(x)).join(" ").replace(/\s{2,}/g, " ").trim();
 }
 

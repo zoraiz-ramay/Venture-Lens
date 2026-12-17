@@ -1,4 +1,4 @@
-import React, { useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import Icon from "../../components/Icon.jsx";
 import { useZorro } from "../../components/zorro/Zorro.jsx";
 import ZorroBot from "../../components/zorro/ZorroBot.jsx";
@@ -41,19 +41,23 @@ function Ref({ n, source }) {
 }
 
 export default function BusinessWheel({ steps, refs, sources, company, icons }) {
-  const [active, setActive] = useState(0);
+  // The chosen step by its id, not its place: a flow that is still filling in adds steps (the ones
+  // the research left out, once they are found), and the sentence being read must not change. Until
+  // the reader chooses one, the wheel opens on the first step, whichever that turns out to be.
+  const [chosenId, setChosenId] = useState(null);
   const [spin, setSpin] = useState(() => spinTo(0, 0, steps.length));
   const tabs = useRef([]);
   const panel = useRef(null);
   const zorro = useZorro();
   const n = steps.length;
-  const at = Math.min(active, n - 1);
+  const at = Math.max(0, steps.findIndex((s) => s.id === (chosenId ?? steps[0].id)));
   const step = steps[at];
+  // More steps on the rim move every heading: turn the chosen one back to the pointer.
+  useEffect(() => { setSpin((s) => spinTo(s, at, n)); }, [n, at]);
 
   const choose = (i, focus = false) => {
     const next = (i + n) % n;
-    setActive(next);
-    setSpin((s) => spinTo(s, next, n));
+    setChosenId(steps[next].id);
     if (focus) tabs.current[next]?.focus();
   };
   const onKeyDown = (e) => {

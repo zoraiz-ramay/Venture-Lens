@@ -22,7 +22,7 @@ import { dropFiller } from "./profile/text.js";
 /* `position` is this run's place in the shared evaluation queue (api/flight.py): set while other
    reviewers' runs hold every slot, 0 once it has started. Waiting in line and running are different
    states, and a spinner that says "evaluating" while nothing has started yet hides the queue. */
-function SkeletonProfile({ name, position }) {
+function SkeletonProfile({ name, position, basic }) {
   return (
     <div>
       <div className="panel">
@@ -30,7 +30,10 @@ function SkeletonProfile({ name, position }) {
           {position > 0
             ? <>Queued: <strong>{name}</strong> is {position === 1 ? "next to start" : `number ${position} in line`}.
                 Other evaluations are running; this one starts automatically.</>
-            : <>Evaluating <strong>{name}</strong> —
+            : basic
+              ? <>Finding <strong>{name}</strong>. The profile opens as soon as the company is found, and its people,
+                  funding, customers and Siemens Fit fill in as they are researched.</>
+              : <>Evaluating <strong>{name}</strong> —
                 running Input → Enrich → Verify → Structure → Score → Review → Route. This can take a minute or two.</>}
         </p>
       </div>
@@ -74,6 +77,19 @@ export default function Profile() {
   // the advanced evaluation's) opens the first view rather than rendering a view the rail lacks.
   const tab = viewById(params.get("tab") || DEFAULT_VIEW).id;
   const runId = id === "new" ? job?.result?.run_id || null : Number(id);
+  /* A refresh carries the run it started from (`from`), for two things the new run cannot give
+     until it exists.
+     - What the reviewer owns on this company — Zorro's canvas, their own figures and team edits —
+       is read through a run of it (they are filed under the company, api/store.py my_canvas). The
+       canvas used to come up empty for the whole refresh: the charts Zorro had drawn looked lost,
+       and a reviewer asked for them again.
+     - The page itself. Finding the company again takes 10-40s, and the profile on screen was
+       replaced by a loading skeleton for all of it. The refreshed run is held back until it has a
+       profile to show (`held`); until then the reviewer keeps reading the one they have. */
+  const refreshOf = id === "new" ? Number(params.get("from")) || null : null;
+  const ownRunId = runId ?? refreshOf;
+  const held = (shown) => Boolean(refreshOf && shown && !shown.streaming && shown.run_id === refreshOf);
+  const refreshPending = held(res) && Boolean(job) && !job.result && job.status !== "error";
 
   const refreshData = async () => {
     if (!res || refreshing) return;
@@ -83,7 +99,8 @@ export default function Profile() {
       // earlier runs' sourced evidence forward (core/carry_forward.py).
       // At the depth the run on screen has: refreshing a basic profile must not cost an advanced run.
       const [j] = await research.start({ names: [res.company], refresh: true, depth: res.depth === "basic" ? "basic" : "advanced" });
-      nav(`/startup/new?name=${encodeURIComponent(res.company)}&job=${j.id}`, { replace: true });
+      const from = res.run_id ?? runId;      // the run being refreshed (see `refreshOf`)
+      nav(`/startup/new?name=${encodeURIComponent(res.company)}&job=${j.id}${from ? `&from=${from}` : ""}`, { replace: true });
     } catch (e) {
       setError(e.message);
     } finally {
@@ -129,7 +146,9 @@ export default function Profile() {
   useEffect(() => {
     if (runId && loadedRunId.current === runId) return;
     let active = true;
-    setRes(null); setError("");
+    // Not on a refresh of the run on screen: it stays until the refreshed one has a profile.
+    if (!held(res)) setRes(null);
+    setError("");
     if (id === "new" && evalName) {
       /* Streamed, so the profile appears as soon as the engine has assembled it rather than
          when routing finishes a minute later. Each partial merges into the same object the
@@ -156,9 +175,9 @@ export default function Profile() {
       setRes(job.result);
       if (job.result.run_id) api.run(job.result.run_id).then((r) => { if (active) setRes(r); }).catch(() => {});
     }
-    else if (job.partial) setRes(job.partial);
+    else if (job.partial) setRes((old) => (held(old) && !job.partial.profile ? old : job.partial));
     return () => { active = false; };
-  }, [job]);
+  }, [job]);                    // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (res) setDockCtx({ runId, company: res.company });
@@ -181,7 +200,8 @@ export default function Profile() {
      skeleton holds until it lands rather than flashing a page of em dashes for the seconds
      between the company being resolved and its profile being assembled. */
   if (!res || (res.streaming && !res.profile)) {
-    return <SkeletonProfile name={res?.company || evalName || `run #${id}`} position={res?.queue?.position} />;
+    return <SkeletonProfile name={res?.company || evalName || `run #${id}`} position={res?.queue?.position}
+      basic={(job?.depth || params.get("depth") || "basic") === "basic" && id === "new"} />;
   }
 
   /* Merged into the existing query, not replacing it. `setParams({tab})` dropped every other
@@ -254,9 +274,11 @@ export default function Profile() {
               and spins while it runs; Watch is a toggle whose filled star is its state. */}
           <div className="ph-actions">
             <div className="ph-action-group" role="group" aria-label="Profile actions">
-              <button type="button" className={`ph-action${refreshing ? " busy" : ""}`} onClick={refreshData} disabled={refreshing}
-                title="Re-run the full evaluation with fresh data (the old run is kept for history)">
-                <Icon icon={iconRefresh} size={16} />{refreshing ? "Refreshing…" : "Refresh data"}</button>
+              <button type="button" className={`ph-action${refreshing || refreshPending ? " busy" : ""}`} onClick={refreshData}
+                disabled={refreshing || refreshPending}
+                title={refreshPending ? "Refreshing: this profile stays until the new one is ready"
+                  : "Re-run the full evaluation with fresh data (the old run is kept for history)"}>
+                <Icon icon={iconRefresh} size={16} />{refreshing || refreshPending ? "Refreshing…" : "Refresh data"}</button>
               <button type="button" className={`ph-action watch${watching ? " on" : ""}`} aria-pressed={watching}
                 onClick={() => toggleWatch(res.company)} title={watching ? "Stop watching this startup" : "Watch this startup for changes"}>
                 <Icon icon={watching ? iconStarFilled : iconStar} size={16} />{watching ? "Watching" : "Watch"}</button>
@@ -272,14 +294,14 @@ export default function Profile() {
           while costing sticky height on every profile; the Ask tab left with it because the ✦
           Assistant button above opens the same conversation in the dock, from any view. */}
       {/* Zorro, the profile's helper: any view can hand him a figure or a sentence to look into. */}
-      <ZorroProvider runId={runId} company={res.company}>
+      <ZorroProvider runId={ownRunId} company={res.company}>
       <ProfileLayout view={tab} onSelectView={selectView}
-        railFooter={basic ? <AdvancedRun job={advJob} busy={advancing} disabled={Boolean(res.streaming)} onRun={runAdvanced} /> : null}>
+        railFooter={basic ? <AdvancedRun job={advJob} busy={advancing} disabled={Boolean(res.streaming) || refreshPending} onRun={runAdvanced} /> : null}>
         {/* A view whose branch of the pipeline is still running says so. Rendering its empty
             state instead would report an absence of findings for work that has not happened —
             the same mistake `employees_history_status` exists to prevent, one level up. */}
         {basic && (tab === "Scoring & Fit" || tab === "Market & Risk")
-          ? <AdvancedSearch view={tab} company={res.company} busy={advancing} disabled={Boolean(res.streaming)} job={advJob} onRun={runAdvanced} />
+          ? <AdvancedSearch view={tab} company={res.company} busy={advancing} disabled={Boolean(res.streaming) || refreshPending} job={advJob} onRun={runAdvanced} />
           : tab === "Scoring & Fit"
           ? (pending("score") ? <StillRunning what="Scoring and routing" />
             : <ScoringTab res={res} runId={runId} onRefresh={refreshData} onAssessment={(a) => setRes((old) => !old || (old.run_id && old.run_id !== runId) ? old : ({...old,
@@ -292,7 +314,8 @@ export default function Profile() {
             : tab === "Evidence"
               ? (pending("facts") ? <StillRunning what="Evidence collection" />
                 : <EvidenceTab res={res} />)
-              : <OverviewTab res={res} onOpenView={selectView} />}
+              : <OverviewTab res={res} onOpenView={selectView} basic={basic}
+                  onRun={(run) => setRes((old) => (old && !old.streaming && old.run_id === run.run_id ? run : old))} />}
       </ProfileLayout>
       </ZorroProvider>
     </div>

@@ -89,6 +89,11 @@ function Column({ icon, label, items, kind, onUndo }) {
   );
 }
 
+/* The lists the team search looks for, as the page names them. A list it has not answered for is
+   not a company without one: Humanoid's programmes and partners were never looked for (the search
+   fell in a failed run) and the section drew that as two columns that did not exist. */
+const SEARCHED = { founders: "founders", programs: "programmes and awards", partners: "partners" };
+
 export default function TeamSection({ res, researching }) {
   const runId = res.streaming ? null : res.run_id ?? null;
   const [state] = useLookup(runId, "team");
@@ -117,6 +122,7 @@ export default function TeamSection({ res, researching }) {
   const industry = String(survey.data?.sector || "").replace(/[.\s]+$/, "") || res.trend?.niche || "";
   const company = res.company || "";
   const empty = !founders.length && !advisors.length && !programs.length && !investors.length && !partners.length && !customers.length;
+  const unsearched = Array.isArray(shown?.searched) ? Object.keys(SEARCHED).filter((k) => !shown.searched.includes(k)) : [];
 
   return (
     <Section id="profile-team-ecosystem">
@@ -138,6 +144,15 @@ export default function TeamSection({ res, researching }) {
             <Column icon={iconHandshake} label="Partners" items={partners} kind="partner" onUndo={undo} />
             <Column icon={iconCustomer} label="Customers" items={customers} kind="customer" onUndo={undo} />
           </div>
+          {state.loading && (
+            <p className="muted team-status" role="status">Searching the web for founders, programmes, awards and partners…</p>
+          )}
+          {!state.loading && unsearched.length > 0 && (
+            <p className="muted team-status" role="status">
+              The search for {unsearched.map((k) => SEARCHED[k]).join(", ")} did not answer, so some may be missing here.
+              It is tried again on a later visit.
+            </p>
+          )}
         </div>
         {runId != null && (
           <InvestorMap state={survey} industry={industry} company={company} backers={investors.map((x) => x.name)} />

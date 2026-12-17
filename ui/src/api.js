@@ -161,16 +161,49 @@ export async function evaluateStream(name, { doWeb = true, refresh = false, onPa
 // (api/jobs.in_background): market signals alone took a minute measured, which one long request
 // could not be relied on to survive. Each poll is a short request; the lookup itself finishes on
 // the server whether or not this page is still open.
+//
+// The polls of one page share the session's request budget (api/security.py: 120 a minute). Every
+// section that reads a lookup used to poll it for itself, every 2s for as long as it ran: two
+// sections reading "signals", three reading "funding", and React's development double-mount
+// starting each loop twice. The investor map's survey takes minutes, so the page went over the
+// budget, the server answered 429, and the map showed "Rate limit exceeded" for a lookup that then
+// finished unread. So: one loop per lookup however many sections wait for it, a wait that grows
+// from 2s to 5s, and a 429 is waited out rather than shown — the lookup is still running.
 const LOOKUP_POLL_MS = 2000;
 const LOOKUP_MAX_MS = 6 * 60 * 1000;
+const polling = new Map();
 
-export async function pollLookup(path, { everyMs = LOOKUP_POLL_MS, maxMs = LOOKUP_MAX_MS } = {}) {
+/* `onPending(data)` hears every "still working" answer (a lookup that reports how far it has got).
+   Each caller's is kept: a second mount joins the first one's loop, and must still hear it. */
+export function pollLookup(path, options = {}) {
+  let entry = polling.get(path);
+  if (!entry) {
+    const listeners = new Set();
+    entry = { listeners, promise: poll(path, options, listeners).finally(() => polling.delete(path)) };
+    polling.set(path, entry);
+  }
+  if (options.onPending) entry.listeners.add(options.onPending);
+  return entry.promise;
+}
+
+async function poll(path, { everyMs = LOOKUP_POLL_MS, slowestMs = everyMs * 2.5, maxMs = LOOKUP_MAX_MS }, listeners) {
   const deadline = Date.now() + maxMs;
+  let wait = everyMs;
   for (;;) {
-    const data = await request(path, { method: "POST" });
-    if (!data?.pending) return data;
-    if (Date.now() > deadline) throw new ApiError("This is taking longer than usual. Try again in a minute.", 0);
-    await new Promise((resolve) => setTimeout(resolve, everyMs));
+    let data;
+    let limited = null;
+    try {
+      data = await request(path, { method: "POST" });
+    } catch (e) {
+      if (e.status !== 429) throw e;
+      limited = e;
+      wait = slowestMs;
+    }
+    if (!limited && !data?.pending) return data;
+    if (!limited) listeners.forEach((hear) => { try { hear(data); } catch { /* a listener must not stop the poll */ } });
+    if (Date.now() > deadline) throw limited || new ApiError("This is taking longer than usual. Try again in a minute.", 0);
+    await new Promise((resolve) => setTimeout(resolve, wait));
+    wait = Math.min(slowestMs, wait * 1.25);
   }
 }
 
@@ -220,7 +253,15 @@ export const api = {
   database: (id, q = "", offset = 0) =>
     request(`/api/databases/${encodeURIComponent(id)}?q=${encodeURIComponent(q)}&offset=${offset}`),
   // "How this startup works": five plain, cited sentences, written once per run and cached.
-  runBusinessFlow: (runId) => pollLookup(`/api/runs/${encodeURIComponent(runId)}/business-flow`),
+  // `onPartial` hears {partial: {steps, searching}} while steps the run's research does not cover
+  // are still searched for. Polled every second at first: the first steps are ready in ~4s.
+  runBusinessFlow: (runId, onPartial) => pollLookup(`/api/runs/${encodeURIComponent(runId)}/business-flow`,
+    { everyMs: 1000, slowestMs: 2500, onPending: onPartial }),
+  // A basic run's Siemens Fit, assessed after the profile into the run itself. `onProgress` hears
+  // {steps, finished} on every poll while it runs; the answer is {status: "done" | "none"}. Polled
+  // faster than a lookup: its steps last a few seconds each, and at 2-5s the ring would jump.
+  runSiemensFit: (runId, onProgress) =>
+    pollLookup(`/api/runs/${encodeURIComponent(runId)}/siemens-fit`, { everyMs: 1000, slowestMs: 1500, onPending: onProgress }),
   // Lookups on request, Tracxn first, then web search: kind is "funding" (rounds and investor
   // profiles), "headcount" (sourced employee figures), "signals", "team", "investor_industry" (the
   // Team & ecosystem agent: the field's major investors) or "customers" (the customer agent).

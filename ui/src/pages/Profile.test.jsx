@@ -39,6 +39,8 @@ vi.mock("../api.js", () => ({
     run: vi.fn(async () => RUN),
     job: vi.fn(),
     runBusinessFlow: vi.fn(async () => ({ status: "ok", steps: [] })),
+    runSiemensFit: vi.fn(() => new Promise(() => {})),
+    myCanvas: vi.fn(async () => ({ items: [] })),
     runLookup: vi.fn(async () => ({})),
     startJobs: vi.fn(async (body) => ({ jobs: body.names.map((n, i) => ({ id: `job-${i}`, kind: "evaluate", query: n, status: "queued", depth: body.depth })) })),
     evaluate: vi.fn(async () => RUN),
@@ -382,7 +384,8 @@ describe("Profile — progressive render", () => {
   it("stops saying queued once the run has started", async () => {
     await renderStreaming([["queue", { position: 0 }]]);
     const status = await screen.findByRole("status");
-    expect(status).toHaveTextContent(/Evaluating Phena/);
+    // A basic search (what every home search is): it says the profile opens once the company is found.
+    expect(status).toHaveTextContent(/Finding Phena\. The profile opens as soon as the company is found/);
     expect(status).not.toHaveTextContent(/Queued/);
   });
 
@@ -487,6 +490,44 @@ describe("basic and advanced search", () => {
     expect(await screen.findByRole("heading", { name: "Market & Risk needs an advanced search" })).toBeInTheDocument();
     expect(screen.getByText(/flags defects before parts leave the line\./)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /^(More|Less|Show summary)$/ })).toBeNull();
+  });
+
+  it("keeps the profile and the charts Zorro drew on screen while it is being refreshed", async () => {
+    // The refreshed run has no id until it finishes, and the canvas was read through a run's id:
+    // it came up empty for the whole refresh, as if the charts had to be asked for again. And the
+    // page itself went to a loading skeleton for as long as the company took to find again.
+    const { api } = await import("../api.js");
+    const chart = { id: 3, type: "table", title: "Funding by year", unit: "", columns: ["Year", "USD"], rows: [["2025", "1.2bn"]],
+      sources: [{ title: "Source", url: "https://s.test" }] };
+    api.run.mockResolvedValueOnce({ ...BASIC, run_id: 1 });
+    api.myCanvas.mockImplementation(async (id) => ({ items: id === 1 ? [chart] : [] }));
+    let reply = { id: "job-0", kind: "evaluate", query: "Phena", status: "running", depth: "basic", partial: { found: true, streaming: true } };
+    api.job.mockImplementation(async () => reply);
+    const chartHeading = () => screen.findByRole("heading", { name: /Funding by year/ }, { timeout: 4000 });
+    try {
+      await renderProfile("/startup/1");
+      await screen.findByRole("navigation", { name: "Profile navigation" });
+      expect(await chartHeading()).toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: /Refresh data/ }));
+      await waitFor(() => expect(api.startJobs.mock.calls.at(-1)[0]).toEqual(expect.objectContaining({ refresh: true })));
+      // The company is still being found again: the profile and its canvas stay, and say so.
+      expect(await screen.findByRole("button", { name: /Refreshing…/ }, { timeout: 4000 })).toBeDisabled();
+      await waitFor(() => expect(api.job).toHaveBeenCalled(), { timeout: 4000 });
+      expect(document.querySelector(".skel")).toBeNull();
+      expect(screen.getByRole("heading", { level: 1, name: "Phena" })).toBeInTheDocument();
+      expect(screen.getByText(/flags defects before parts leave the line\./)).toBeInTheDocument();
+      expect(screen.getByRole("heading", { name: /Funding by year/ })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Run advanced search" })).toBeDisabled();
+      // The refreshed profile arrives and takes its place, with no run of its own yet: the chart stays.
+      reply = { ...reply, partial: { found: true, streaming: true, company: "Phena", summary: "Refreshed summary.",
+        profile: { company_name: "Phena" }, profile_sources: {}, deep_profile: {} } };
+      expect(await screen.findByText("Refreshed summary.", {}, { timeout: 4000 })).toBeInTheDocument();
+      expect(await chartHeading()).toBeInTheDocument();
+      expect(api.myCanvas.mock.calls.every(([id]) => id === 1)).toBe(true);
+    } finally {
+      api.job.mockReset();
+      api.myCanvas.mockImplementation(async () => ({ items: [] }));
+    }
   });
 });
 

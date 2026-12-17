@@ -1,6 +1,7 @@
 """Shared text-processing helpers and the stopword set used across the engine."""
 from __future__ import annotations
 
+import functools
 import re
 import unicodedata
 
@@ -317,6 +318,60 @@ def is_named_org(value) -> bool:
 
 def _norm(s: str) -> str:
     return re.sub(r"[^a-z0-9]+", " ", str(s).lower()).strip()
+
+
+# A company resolved from the web carries its registered name — "Nebius Group N.V.", "Neura Robotics
+# GmbH" — and the pages about it say "Nebius" and "Neura Robotics". Every grounding gate asked for
+# the registered name on the page, word for word, so such a company kept no customer, partner or
+# programme however plainly its pages named them: Nebius came back with none of the first two.
+# The legal form and a trailing "Group"/"Holding" are not part of who the company is. Nothing else
+# is dropped: a word like "Robotics", "AI" or "Labs" is the name.
+_LEGAL_FORMS = frozenset("ag se gmbh kgaa kg ug inc corp corporation llc ltd limited plc sa sas bv nv oy ab as "
+                         "spa srl co group holding holdings".split())
+
+
+def company_names(company) -> tuple:
+    """The lower-case names a page may call one company: as resolved, and without its legal form."""
+    full = " ".join(str(company or "").casefold().split())
+    words = full.split()
+    while len(words) > 1 and re.sub(r"[^a-z0-9]", "", words[-1]) in _LEGAL_FORMS:
+        words.pop()
+    short = " ".join(words).strip(" ,;")
+    return tuple(dict.fromkeys(n for n in (full, short if len(short) >= 3 else "") if n))
+
+
+@functools.lru_cache(maxsize=512)
+def _company_pattern(company: str) -> "re.Pattern | None":
+    full, *short = company_names(company)[:2] or [""]
+    if not full:
+        return None
+    # The resolved name anywhere, as before; the shorter one only as a word of its own, so
+    # dropping "GmbH" from "Arc GmbH" does not find the company inside "search".
+    return re.compile("|".join([re.escape(full)] + [rf"(?<!\w){re.escape(s)}(?!\w)" for s in short]), re.I)
+
+
+def company_spots(text, company) -> list:
+    """Where ``text`` names the company, by any of ``company_names``."""
+    pattern = _company_pattern(str(company or ""))
+    return [m.start() for m in pattern.finditer(str(text or ""))] if pattern else []
+
+
+def names_company(text, company) -> bool:
+    pattern = _company_pattern(str(company or ""))
+    return bool(pattern and pattern.search(str(text or "")))
+
+
+_HELD_FOR = re.compile(r"^(?:certain |the )?(?:accounts?|funds?) (?:managed|advised) by ", re.I)
+
+
+def org_key(name) -> str:
+    """One organisation under the spellings lists give it: "Nvidia", "NVIDIA Corporation (sole
+    disclosed investor)"; "Orbis Investments", "certain accounts managed by Orbis Investments"."""
+    text = re.sub(r"\([^)]*\)", " ", str(name or "")).strip()
+    words = _HELD_FOR.sub("", text).casefold().split()
+    while len(words) > 1 and re.sub(r"[^a-z0-9]", "", words[-1]) in _LEGAL_FORMS:
+        words.pop()
+    return _norm(" ".join(words)) or _norm(name)
 
 
 def _keywords(text: str) -> set[str]:

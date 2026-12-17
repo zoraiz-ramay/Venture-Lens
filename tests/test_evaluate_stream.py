@@ -258,17 +258,77 @@ def test_a_basic_search_researches_the_profile_and_stops_before_any_scoring(offl
     assert basic["profile"] == advanced["profile"] and basic["deep_profile"] == advanced["deep_profile"]
 
 
-def test_a_basic_search_assesses_siemens_fit_for_every_department_but_no_total(offline):
+DEPS = [{"id": "di", "label": "DI", "interests": [], "demo": True},
+        {"id": "si", "label": "SI", "interests": [], "demo": True}]
+
+
+def _stored(result):
+    """A result as the database hands it back: through JSON, like every stored run."""
+    return json.loads(json.dumps(result, default=str))
+
+
+def test_a_basic_search_returns_without_siemens_fit_which_is_assessed_from_it_afterwards(offline):
+    """The pillars ran after the profile had landed, and the search waited ~15s for them."""
     df, tools = offline
-    deps = [{"id": "di", "label": "DI", "interests": [], "demo": True},
-            {"id": "si", "label": "SI", "interests": [], "demo": True}]
     seen = []
-    basic = _run(df, tools, depth="basic", departments=deps, on_partial=lambda s, d: seen.append(s))
-    assert basic["depth"] == "basic"
-    a = basic["assessment"]
-    assert set(a["pillars"]) == {"Empower", "Connect", "Collaborate"}
-    assert [r["department"]["id"] for r in basic["departments"]["ranked"]] in (["di", "si"], ["si", "di"])
+    basic = _run(df, tools, depth="basic", departments=DEPS, on_partial=lambda s, d: seen.append(s))
+    assert basic["depth"] == "basic" and "fit" in basic
+    assert not {"assessment", "departments", "routing"} & (set(basic) | set(seen))
+
+    steps = []
+    fitted = pipeline.assess_fit(_stored(basic), DEPS, on_step=lambda *a: steps.append(a[:2]))
+    a = fitted["assessment"]
+    assert fitted["depth"] == "basic" and set(a["pillars"]) == {"Empower", "Connect", "Collaborate"}
+    assert [r["department"]["id"] for r in fitted["departments"]["ranked"]] in (["di", "si"], ["si", "di"])
     # Siemens Fit only: no Team & Ecosystem, no market, so no total and nothing for an advanced search.
-    assert a["team_ecosystem"] is None and a["total"] is None and "market" not in basic
-    assert not {"verification", "trend", "market", "team_ecosystem"} & set(seen)
-    assert {"assessment", "departments"} <= set(seen)
+    assert a["team_ecosystem"] is None and a["total"] is None and "market" not in fitted
+    # The research it was assessed from is the run's own, unchanged.
+    assert fitted["deep_profile"] == basic["deep_profile"] and fitted["profile"] == basic["profile"]
+    assert steps[0] == ("concepts", "running") and steps[-1] == ("route", "done")
+    assert all((name, "done") in steps for name, state in steps if state == "running")
+
+
+def test_an_advanced_search_starts_from_the_basic_run_and_researches_nothing_it_holds(offline, monkeypatch):
+    df, tools = offline
+    basic = _stored(_run(df, tools, depth="basic", departments=DEPS))
+    plain = _run(df, tools, departments=DEPS)
+    for redone in ("research_profile", "summarize_offering", "match_siemens_tools"):
+        monkeypatch.setattr(pipeline, redone, lambda *a, **kw: pytest.fail("the basic run already holds this"))
+    advanced = _run(df, tools, departments=DEPS, basis=basic)
+    assert "depth" not in advanced and {"score", "routing", "trend", "verification", "assessment"} <= set(advanced)
+    for kept in ("profile", "deep_profile", "summary", "fit"):
+        assert advanced[kept] == plain[kept]
+    strip = lambda facts: [{k: v for k, v in f.items() if k != "retrieved_at"} for f in facts]  # noqa: E731
+    assert strip(advanced["facts"]) == strip(plain["facts"])
+
+
+def test_a_basic_run_of_another_company_is_not_a_basis(offline, monkeypatch):
+    df, tools = offline
+    other = {**_stored(_run(df, tools, depth="basic")), "company": "Somebody Else GmbH"}
+    researched = []
+    real = pipeline.research_profile
+    monkeypatch.setattr(pipeline, "research_profile", lambda *a, **kw: researched.append(1) or real(*a, **kw))
+    assert "score" in _run(df, tools, basis=other) and researched == [1]
+
+
+def test_a_web_resolved_basic_run_keeps_its_row_so_the_advanced_search_does_not_look_it_up_again(offline, monkeypatch):
+    """Five searches and an extraction stand in front of every web-resolved run."""
+    df, tools = offline
+    row = pd.Series({"company_name": "Webco", "website": "https://webco.example", "domain": "webco.example",
+                     "hq": "", "founded_year": "", "funding": "", "employees_count": "", "customers": "",
+                     "short_description": "Sensors for cranes.", "Your pitch": "Sensors for cranes.",
+                     "Business model": "B2B", "Development stage of your solution": "",
+                     "has_pdf": "", "linkedin_url": "", "crunchbase_url": ""})
+    monkeypatch.setattr(pipeline, "web_profile_row", lambda name, llm=None: row)
+    basic = _stored(pipeline.evaluate("Webco", None, tools, df=df, depth="basic"))
+    assert basic["source"] == "web" and basic["application"]["company_name"] == "Webco"
+    monkeypatch.setattr(pipeline, "web_profile_row", lambda *a, **kw: pytest.fail("looked up again"))
+    advanced = pipeline.evaluate("Webco", None, tools, df=df, basis=basic)
+    assert advanced["company"] == "Webco" and advanced["source"] == "web" and "score" in advanced
+    assert "application" not in advanced
+
+
+def test_a_database_row_is_never_stored_with_the_run(offline):
+    """The applications file carries the applicant's contact details."""
+    df, tools = offline
+    assert "application" not in _run(df, tools, depth="basic")

@@ -151,7 +151,7 @@ function FactSheet({ res }) {
   );
 }
 
-export default function OverviewTab({ res, onOpenView }) {
+export default function OverviewTab({ res, onOpenView, basic, onRun }) {
   // The profile reaches the page before its recall nets finish (core/pipeline.py), and an empty
   // list then means "not found yet", not "not found". Only a streaming partial carries the flag.
   const researching = Boolean(res.streaming && res.profile_researching);
@@ -170,7 +170,7 @@ export default function OverviewTab({ res, onOpenView }) {
   return (
     <>
       <div className="profile-glance">
-        <ProfileFit res={res} />
+        <ProfileFit res={res} basic={basic} onRun={onRun} />
         <FactSheet res={res} />
         <BusinessFlow res={res} />
       </div>

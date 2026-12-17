@@ -24,9 +24,25 @@ confirmed storing Tracxn data is permitted.
   The lookup and business-flow endpoints read `latest_enrichment` first and search only on
   `refresh`; the UI says "Saved {date}" on a stored copy. `business_flow` is per run (it is written
   from that run's research); the rest are per company.
+- **A basic run is completed once, in place.** It is saved when its profile is researched, without
+  Siemens Fit, and `complete_run` writes the assessment into that same row when `assess_fit` has
+  made it (pillar, route and department columns with it; still no assessment key). It is the rest
+  of the same run, made from that run's research, so it is not a second run: the page a reviewer
+  is reading keeps its id. Written only while the row has no assessment. A web-resolved basic run
+  also stores `application`, the row its web lookup assembled, so an advanced search can start from
+  it; **a database row is never stored** — the applications file carries `contact_name` and
+  `contact_email`, and a stored run is served whole to every reviewer.
 - **A partial result is not stored.** A signals search with a failed domain, or a lookup that fell
   through to the model's memory, is shown but not saved — otherwise the gap would be served as the
   answer until someone thought to refresh.
+- **The team record says what it searched for.** It is merged and stored on every search (it only
+  adds), with `version` (`profile.TEAM_VERSION`) and `searched`: the lists — founders, programs,
+  partners — whose own web search answered. Only a record of the current version with all three is
+  read as the company's team; any other is shown and searched again, at most once per
+  `_TEAM_RETRY_SECONDS`. Humanoid's first open fell in a run whose model was failing: the search
+  answered nothing, the empty record was stored, and every later open read it — no programme or
+  partner was looked for again. A list that was searched and came back empty is a finding and is
+  not retried; a search that failed is not one.
 
 ## Per-reviewer workspaces, one shared evaluation
 

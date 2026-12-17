@@ -146,6 +146,45 @@ def test_the_gateway_lists_every_searched_page_not_only_the_cited_ones(monkeypat
     assert seen["reasoning"] == {"effort": "low"}             # the gateway refuses web_search at "minimal"
 
 
+def test_a_model_that_refuses_effort_none_still_searches_and_is_not_refused_twice(monkeypatch):
+    """gpt-6.2-sol answers effort "none" with a 400. Every evidence search of a run failed on it."""
+    from types import SimpleNamespace as NS
+    from core import llm as llm_mod
+    monkeypatch.setattr(llm_mod, "_EFFORTS", {})
+    efforts = []
+
+    def create(**kw):
+        efforts.append(kw["reasoning"]["effort"])
+        if kw["reasoning"]["effort"] == "none":
+            raise RuntimeError("Error code: 400 - Unsupported value: 'none' is not supported with the "
+                               "'gpt-6.2-sol-2026-11-17' model. Supported values are: 'minimal', 'low', 'medium', and 'high'.")
+        call = NS(type="web_search_call", action=NS(sources=[NS(url="https://a.example/x")]))
+        msg = NS(type="message", content=[NS(type="output_text", text="a.example/x", annotations=[])])
+        return NS(status="completed", output=[call, msg], output_text="", usage=None)
+
+    client = NS(provider="openai", model="gpt-6.2-sol", _client=NS(responses=NS(create=create)))
+    out = llm_mod._openai_web_search(client, "Search the web for: acme", "", 256, thinking_budget=0)
+    assert [p["url"] for p in out["pages"]] == ["https://a.example/x"]
+    assert efforts == ["none", "low"]                         # "minimal" is accepted by the model, not by web_search
+    llm_mod._openai_web_search(client, "Search the web for: acme", "", 256, thinking_budget=0)
+    assert efforts == ["none", "low", "low"]                  # learnt: the next search is not refused first
+
+
+def test_a_search_error_that_is_not_a_refused_effort_is_not_retried():
+    from types import SimpleNamespace as NS
+    from core import llm as llm_mod
+    calls = []
+
+    def create(**kw):
+        calls.append(kw)
+        raise RuntimeError("Request timed out.")
+
+    client = NS(provider="openai", model="gpt-6-luna", _client=NS(responses=NS(create=create)))
+    with pytest.raises(RuntimeError):
+        llm_mod._openai_web_search(client, "Search the web for: acme", "", 256, thinking_budget=0)
+    assert len(calls) == 1
+
+
 # ----------------------------------------------------------------- search deadline and hedging
 
 def _answers(*plan):

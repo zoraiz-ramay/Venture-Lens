@@ -115,17 +115,33 @@ of percentage shares was tried and dropped as confusing: the routes are alternat
 view itself shows no scores (`SCORING_ON_PROFILE` stays false: no route pills, SFS badge,
 department line or "assessing…" in the header, no "x of 5 in the Market score" bands) — with one
 exception: Siemens Fit (`ProfileFit.jsx`, `#profile-siemens-fit`), Scoring & Fit's own FitCard opening
-FitComparison in a popup, because a basic search assesses it too. A run without an assessment says
-"Not assessed on this run" rather than drawing empty routes.
+FitComparison in a popup, because a basic search's run holds it too. A run without an assessment
+and with none to wait for says "Not assessed on this run" rather than drawing empty routes.
 
-**Basic and advanced search.** Every home search is basic (no choice on the home page): the profile
-and its Siemens Fit; `research.start({depth})` → `/api/jobs` → `pipeline.evaluate(depth)`. A basic
+**Basic and advanced search.** Every home search is basic (no choice on the home page): the profile,
+then its Siemens Fit; `research.start({depth})` → `/api/jobs` → `pipeline.evaluate(depth)`. The job
+ends when the profile is researched. Siemens Fit is assessed after it, into the same run
+(`api.runSiemensFit` → `POST /api/runs/{id}/siemens-fit`), and until it lands the Siemens Fit box is
+`FitProgress.jsx`: a ring that fills as steps finish and, under it, each finished step ticked in the
+order it finished and each one under way with a spinner (the three routes are matched at once, so
+several run together). Its first two steps are read off the run on the page, the rest are what the
+server reports on each poll; nothing is estimated from the clock. The card replaces the ring in
+place (`onRun` hands the assessed run back to the page), so the address, the scroll position and
+the lookups already running are kept. A basic
 profile carries "Run advanced search" under its rail (`AdvancedRun.jsx`, `railFooter` of
 `ProfileLayout`, in a sticky `.profile-rail-col`), and Scoring & Fit / Market & Risk show the same
 control in `AdvancedSearch.jsx`. The advanced run is a job whose id rides in `?adv=`; the basic profile
 stays on screen with a progress bar and the agents' steps, read from the job's `partial` (a step is
 done when its part has landed — never from the clock), and the page opens the advanced run when it
-finishes. Refresh data keeps the run's own depth. The control is one square tile in the accent colour,
+finishes. Refresh data keeps the run's own depth, **and keeps the page**: the address carries the
+run being refreshed (`?from=`), the profile on screen stays (button "Refreshing…") until the
+refreshed run has a profile of its own to show, and what the reviewer owns on the company — Zorro's
+canvas, their figures and team edits — is read through that run until the new one has an id
+(`ownRunId`). It used to drop to a loading skeleton for as long as the company took to find again
+(40s measured), and the canvas came up empty for the whole refresh, so charts Zorro had drawn looked
+lost and were asked for again. Sections therefore outlive the run they were drawn for: one that
+keeps per-run state must reset it when its run id changes or goes away (`BusinessFlow`,
+`useSiemensFit`). The control is one square tile in the accent colour,
 the whole of it the button (`.adv-tile`, `aspect-ratio: 1`); clicked, the same square holds the run: the
 percentage, the bar, "Step n of 9", and a log written one line at a time, each step added as it
 finishes, in the order it finished (`useLog`; the branches are concurrent, so a fixed order put ticks
@@ -204,7 +220,15 @@ reviewer mostly never opened. The product owner dropped the details to save thos
 bring a per-name detail or agent back. The API still serves `relations` and `customers` if asked; the
 UI never asks. Zorro can change the names for the reviewer alone (`TeamEdits.jsx`, `store.my_team`): an
 addition or note carries a yellow tag, a removal stays struck through, the note is the name's tooltip,
-and an undo button sits beside the name. Each column scrolls on its own. Reference customers are the
+and an undo button sits beside the name. Each column scrolls on its own. A column with no names is
+not drawn, so the section says in a line under the columns when that is not a finding: while the
+team search is running, and afterwards which lists its search did not answer for (the lookup's
+`searched`). **A lookup is polled once per page, not once per section** (`api.pollLookup`): the
+session's request budget is 120 a minute (`api/security.py`), several sections read the same
+lookup, and the investor map's survey runs for minutes. Each section polling for itself every 2s
+went over it, and the map showed "Rate limit exceeded" for a lookup that finished unread. The
+wait grows from 2s to 5s and a 429 is waited out. Do not poll a lookup outside `pollLookup`.
+Reference customers are the
 Customers column (`ecosystem.namedCustomers`). On the right is the Team agent's treemap
 (`InvestorMap.jsx`, lookup `investor_industry`, `aspect-ratio` 100/64, filling its column's width); no
 tile opens anything, and each tile's amount is in its tooltip. The agent names the broader sector,

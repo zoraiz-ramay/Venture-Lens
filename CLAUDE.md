@@ -53,11 +53,16 @@ result cache is injected the other way round: `api/main.py` calls `core.web.inst
 
 Pipeline: `core/pipeline.py::evaluate` → `enrich` → (verify ‖ summarize ‖ fit ‖ profile ‖ trend,
 concurrent) → `score` → `route`. That is an **advanced** search. A **basic** search (`depth="basic"`,
-what every home-page search runs) runs enrich → (summarize ‖ profile ‖ fit) → Siemens Fit's three pillars per
-department, and stops: no verification, trend, Team & Ecosystem, Market or total. It fills the
-Profile view (Siemens Fit included); the profile offers "Run advanced search" under its rail.
-An advanced request is never served a basic run (a basic run is stored without an assessment key),
-and a basic run is never the research an advanced assessment starts from.
+what every home-page search runs) runs enrich → (summarize ‖ profile ‖ fit) and stops the moment the
+profile is researched: no pillars, verification, trend, Team & Ecosystem, Market or total. Its
+Siemens Fit (the three pillars per department) is assessed afterwards by `pipeline.assess_fit`, into
+the same run (`POST /api/runs/{id}/siemens-fit`, `store.complete_run`), while the reviewer already
+reads the profile; the profile offers "Run advanced search" under its rail.
+An advanced request is never served a basic run (a basic run is stored without an assessment key).
+An advanced search of a company with a fresh basic run **starts from it** (`evaluate(basis=…)`): the
+profile, summary and tool match are kept and only enrichment's searches, verification, trend and
+scoring run. That is not `latest_research_run`, which skips verification and trend and so still
+never returns a basic run.
 
 ## Read before editing
 

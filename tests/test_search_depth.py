@@ -84,3 +84,66 @@ def test_a_basic_run_with_siemens_fit_is_never_the_current_assessment(monkeypatc
     store.save_run(full, aliases=["Acme"])
     store.save_run({**full, "depth": "basic", "score": {}}, aliases=["Acme"])
     assert store.latest_department_run("Acme", "*", "key-1")["score"]["total"] == 61
+
+
+def test_an_advanced_search_is_given_the_fresh_basic_run_to_start_from(api, monkeypatch):
+    from api import main
+    client, headers, calls, store = api
+    given = []
+    real = main.core.evaluate
+    monkeypatch.setattr(main.core, "evaluate", lambda name, *a, **kw: given.append(kw.get("basis")) or real(name, *a, **kw))
+    client.post("/api/evaluate", headers=headers, json={"name": "Acme", "depth": "basic"})
+    advanced = client.post("/api/evaluate", headers=headers, json={"name": "Acme", "depth": "advanced"}).json()
+    assert given[0] is None and given[1]["depth"] == "basic" and given[1]["company"] == "Acme"
+    # The engine kept that run's profile and summary: the run says which one, so what was written
+    # from them (the business flow) is not written again.
+    assert advanced["based_on_run"] == given[1]["run_id"]
+    assert client.get(f"/api/runs/{advanced['run_id']}").json()["based_on_run"] == given[1]["run_id"]
+    # A refresh asks for the research to be renewed: it starts from nothing.
+    client.post("/api/evaluate", headers=headers, json={"name": "Acme", "depth": "advanced", "refresh": True})
+    assert given[2] is None
+
+
+def test_siemens_fit_is_assessed_once_after_the_basic_run_into_the_run_itself(api, monkeypatch, poll):
+    """The basic search returns without it; the page asks, polls its steps, and reads the run back."""
+    import threading
+    from core import pipeline
+    client, headers, calls, store = api
+    run_id = client.post("/api/evaluate", headers=headers, json={"name": "Acme", "depth": "basic"}).json()["run_id"]
+    assert "assessment" not in client.get(f"/api/runs/{run_id}").json()
+    release, assessed = threading.Event(), []
+
+    def fake_fit(result, departments, do_web=True, on_step=None, application=None, **kw):
+        assessed.append(result["company"])
+        on_step("concepts", "running")
+        on_step("concepts", "done", "4 grounded concepts")
+        on_step("empower", "running")
+        release.wait(5)
+        return {**result, "assessment": {"siemens_fit": {"score": 70, "winner": "Empower"}, "pillars": {}},
+                "departments": {"ranked": []}, "routing": {"pillar": "Empower"}}
+    monkeypatch.setattr(pipeline, "assess_fit", fake_fit)
+
+    first = client.post(f"/api/runs/{run_id}/siemens-fit", headers=headers).json()
+    assert first["pending"] is True
+    waiting = first
+    for _ in range(200):
+        if (waiting.get("steps") or {}).get("empower"):
+            break
+        waiting = client.post(f"/api/runs/{run_id}/siemens-fit", headers=headers).json()
+    assert waiting["steps"]["concepts"] == {"state": "done", "detail": "4 grounded concepts"}
+    assert waiting["steps"]["empower"]["state"] == "running" and "concepts" in waiting["finished"]
+    release.set()
+    assert poll(client, f"/api/runs/{run_id}/siemens-fit", headers).json() == {"status": "done"}
+    stored = client.get(f"/api/runs/{run_id}").json()
+    assert stored["assessment"]["siemens_fit"]["score"] == 70 and stored["depth"] == "basic"
+    # Asked again, by this reviewer or another: the run has it, nothing is assessed twice.
+    assert client.post(f"/api/runs/{run_id}/siemens-fit", headers=headers).json() == {"status": "done"}
+    assert assessed == ["Acme"]
+    # It is still a basic run: never the assessment an advanced search is served.
+    assert store.latest_research_run("Acme") is None
+
+
+def test_only_a_basic_run_has_a_siemens_fit_to_assess_later(api):
+    client, headers, calls, store = api
+    run_id = client.post("/api/evaluate", headers=headers, json={"name": "Acme", "depth": "advanced"}).json()["run_id"]
+    assert client.post(f"/api/runs/{run_id}/siemens-fit", headers=headers).json() == {"status": "none"}

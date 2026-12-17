@@ -449,12 +449,23 @@ def _passages(text: str, query: str) -> str:
     return " … ".join(text[p:p + _GROUNDED_WINDOW].strip() for p in sorted(picked))
 
 
+# The model that runs the page-listing searches, when it should not be the one that reasons
+# (LLM_MODEL). The search's own answer is thrown away — only the pages it lists are read — so the
+# model's quality buys nothing here and its latency is the wait: a wave lasts as long as its slowest
+# search. Measured on the gateway, six searches at once: gpt-5.4-mini median 4.2s, slowest 6.2s;
+# gpt-6.2-sol median 5.6s, slowest 13.3s. Empty keeps LLM_MODEL. Gateway only: a Gemini run searches
+# with its own model.
+SEARCH_MODEL = os.getenv("SEARCH_MODEL", "").strip()
+
+
 def _grounding_client():
     global _grounded_llm
     with _grounded_llm_lock:
         if _grounded_llm is None:
             from .llm import LLMClient
             _grounded_llm = LLMClient()
+            if SEARCH_MODEL and _grounded_llm.provider == "openai":
+                _grounded_llm = LLMClient(model=SEARCH_MODEL)
         return _grounded_llm
 
 

@@ -13,6 +13,8 @@ from core import profile as P
 
 ADA = {"name": "Ada Lovelace", "role": "CEO", "source_url": "https://ada.test/about"}
 PROG = {"name": "Techstars", "type": "accelerator", "source_url": "https://techstars.test/x"}
+# A stored record whose three searches all answered: read from the store, not searched again.
+SEARCHED = {"version": P.TEAM_VERSION, "searched": list(P.TEAM_SEARCHES)}
 
 
 @pytest.mark.parametrize("known, searched", [
@@ -92,12 +94,37 @@ def test_a_companys_first_open_searches_once_then_reads_the_store_and_refresh_se
 def test_a_stored_team_record_is_read_without_searching(monkeypatch):
     run = {"company": "Fullteam GmbH", "deep_profile": {"founders": [ADA], "commercial": {"investors": []}}}
     web = []
-    stored = {"founders": [ADA], "programs": [PROG], "retrieved_at": "2026-10-08T10:00:00+00:00"}
+    stored = {"founders": [ADA], "programs": [PROG], "retrieved_at": "2026-10-08T10:00:00+00:00", **SEARCHED}
     _, client, csrf = _team_client(monkeypatch, run, {"team": stored, "funding": FUNDING}, [],
                                    web_team=lambda *a: web.append(a) or {})
     out = client.post("/api/runs/7404/lookup/team", headers=csrf).json()
     assert web == [] and out["from_store"] and [p["name"] for p in out["programs"]] == ["Techstars"]
     assert [i["name"] for i in out["investors"]][:1] == ["UVC Partners"]
+
+
+def test_a_record_whose_search_did_not_answer_is_searched_again_but_not_on_every_open(monkeypatch, poll):
+    """Humanoid's first open fell in a run whose model was failing: the search answered nothing, the
+    empty record was stored, and every later open read it as the company's team."""
+    from api.auth import sessions
+    run = {"company": "Emptyrec GmbH", "profile": {"website": "https://emptyrec.test"},
+           "deep_profile": {"founders": [ADA], "commercial": {"investors": []}}}
+    empty = {"founders": [], "programs": [], "investors": [], "partners": [], "retrieved_at": "2026-12-15T15:15:39+00:00"}
+    answers = [{"founders": [], "programs": [], "partners": [], "searched": ["founders"]},     # two searches timed out
+               {"founders": [], "programs": [PROG], "partners": [{"name": "TUM", "source_url": "https://tum.test"}],
+                "searched": list(P.TEAM_SEARCHES)}]
+    web = []
+    _, client, csrf = _team_client(monkeypatch, run, {"team": empty, "funding": FUNDING}, [],
+                                   web_team=lambda *a: web.append(1) or answers[len(web) - 1])
+    sessions().delete("team-search-tried:emptyrec gmbh")
+    first = poll(client, "/api/runs/7601/lookup/team", csrf).json()
+    assert len(web) == 1 and first["searched"] == ["founders"] and first["programs"] == []
+    again = client.post("/api/runs/7601/lookup/team", headers=csrf).json()
+    assert len(web) == 1 and again["from_store"] and again["searched"] == ["founders"]
+    sessions().delete("team-search-tried:emptyrec gmbh")                  # the retry window has passed
+    out = poll(client, "/api/runs/7601/lookup/team", csrf).json()
+    assert len(web) == 2 and out["searched"] == list(P.TEAM_SEARCHES)
+    assert [p["name"] for p in out["programs"]] == ["Techstars"] and [p["name"] for p in out["partners"]] == ["TUM"]
+    assert client.post("/api/runs/7601/lookup/team", headers=csrf).json()["from_store"] and len(web) == 2
 
 
 @pytest.mark.parametrize("filler", ["Dr. Andreas Wagner; no prior companies or roles are specified in the results.",
@@ -135,7 +162,7 @@ def test_a_run_without_investors_shows_the_funding_lookups_with_their_sources(mo
     run = {"company": "Noinv GmbH", "deep_profile": {"founders": [{**ADA, "background": "Analytical Engine"}],
                                                      "programs": [PROG, {**PROG, "name": "EIT Manufacturing"}],
                                                      "commercial": {"investors": []}}}
-    main, client, csrf = _team_client(monkeypatch, run, {"funding": FUNDING, "team": {"founders": [ADA]}}, [])
+    main, client, csrf = _team_client(monkeypatch, run, {"funding": FUNDING, "team": {"founders": [ADA], **SEARCHED}}, [])
     out = client.post("/api/runs/7501/lookup/team", headers=csrf).json()
     assert [(i["name"], i["source_url"]) for i in out["investors"]] == [
         ("UVC Partners", "https://news.test/round"), ("Jane Angel", "https://news.test/round"),
@@ -252,9 +279,70 @@ def test_a_programme_counts_on_its_own_cohort_page_near_the_company_or_on_the_co
 
 
 def test_a_failed_web_search_is_asked_once_more_and_nothing_found_is_empty(pages):
-    llm = _WebTeam(EXTRACTED, answers=("", "", "", ""))
+    llm = _WebTeam(EXTRACTED, answers=("", "", "", "", "", ""))
     assert P.search_team_web("Radical Dot", "", llm) == {}
-    assert len(llm.asked) == 4                                             # two searches, each tried twice
+    assert len(llm.asked) == 6                                             # three searches, each tried twice
+
+
+def test_the_search_says_which_lists_it_looked_for(pages):
+    """A search that failed is not a company without partners: only the lists that answered are named."""
+    class PartnersFail(_WebTeam):
+        def web_answer(self, prompt, **kw):
+            self.asked.append(prompt)
+            return None if "partners" in prompt else {"text": "notes", "sources": []}
+    out = P.search_team_web("Radical Dot", "https://radicaldot.test", PartnersFail(EXTRACTED))
+    assert out["searched"] == ["founders", "programs"]
+    assert P.search_team_web("Radical Dot", "https://radicaldot.test", _WebTeam(EXTRACTED))["searched"] == list(P.TEAM_SEARCHES)
+
+
+def test_a_label_written_with_qualifiers_is_held_by_its_name_and_keeps_only_what_the_page_carries(monkeypatch):
+    """Humanoid: "STARTUP AUTOBAHN, powered by Plug and Play" on the organiser's page, which writes the
+    two apart, and "TechRound100 2026" on a page that gives no year. Matched only whole, both were dropped."""
+    expo = "https://expo.test/startups/humanoid"
+    extracted = {"programs": [
+        {"name": "STARTUP AUTOBAHN, powered by Plug and Play", "type": "program", "source_urls": [expo]},
+        {"name": "TechRound100 2024", "type": "award", "source_urls": [expo]},                              # the page gives no such year
+        {"name": "Industry Awards 2026 — Outstanding Company", "type": "award", "source_urls": [expo]},   # nor that category
+        {"name": "Award: Robotics", "type": "award", "source_urls": [expo]}]}                                # a one-word name is matched whole
+    page = ("EXPO 2025 by Plug and Play. STARTUP AUTOBAHN startup showcase. Humanoid builds robotics for industry and "
+            "is listed in the TechRound100. Industry Awards 2026 are announced in June. Every exhibitor can win an award.")
+    monkeypatch.setattr(P, "_read_pages", lambda urls: {u: page for u in urls})
+    out = P.search_team_web("Humanoid", "https://humanoid.test", _WebTeam(extracted))
+    assert [p["name"] for p in out["programs"]] == ["STARTUP AUTOBAHN, powered by Plug and Play", "TechRound100",
+                                                    "Industry Awards 2026"]
+
+
+def test_every_items_page_is_read_however_many_pages_another_item_cites(monkeypatch):
+    """Read in set order and cut at twelve, six of Humanoid's eighteen pages were never fetched."""
+    from core import web
+    monkeypatch.setattr(web, "_fetch_with_url", lambda url, timeout=8.0: (PAGES.get(url, "A page about something else."), url))
+    extracted = {"founders": [{"name": "Dr. Andreas Wagner", "role": "Co-founder and CEO",
+                               "source_urls": ["https://news.test/round"] + [f"https://filler.test/{i}" for i in range(40)]}],
+                 "programs": [{"name": "Circular Valley", "type": "accelerator", "source_urls": ["https://valley.test/batch6"]}]}
+    out = P.search_team_web("Radical Dot", "https://radicaldot.test", _WebTeam(extracted))
+    assert [f["name"] for f in out["founders"]] == ["Dr. Andreas Wagner"]
+    assert [p["name"] for p in out["programs"]] == ["Circular Valley"]
+
+
+def test_the_team_search_holds_a_registered_company_under_the_name_pages_use(monkeypatch):
+    """Nebius: every partner page says "Nebius", none "Nebius Group N.V.", so no partner was kept."""
+    page = "Nebius and NVIDIA expand their partnership. Arkady Volozh, founder and CEO of Nebius, said so."
+    extracted = {"founders": [{"name": "Arkady Volozh", "role": "Founder and CEO", "source_urls": ["https://news.test/nv"]}],
+                 "partners": [{"name": "NVIDIA", "type": "corporate", "source_urls": ["https://news.test/nv"]},
+                              {"name": "Nebius", "type": "corporate", "source_urls": ["https://news.test/nv"]}]}
+    monkeypatch.setattr(P, "_read_pages", lambda urls: {u: page for u in urls})
+    out = P.search_team_web("Nebius Group N.V.", "https://nebius.test", _WebTeam(extracted))
+    assert [f["name"] for f in out["founders"]] == ["Arkady Volozh"]
+    assert [p["name"] for p in out["partners"]] == ["NVIDIA"]              # the company is not its own partner
+
+
+def test_an_investor_listed_under_several_spellings_is_listed_once():
+    run = {"investors": [{"name": "Nvidia"}, {"name": "Accounts managed by Orbis Investments"}]}
+    found = {"investors": [{"name": "NVIDIA Corporation (sole disclosed investor)"}, {"name": "NVIDIA Corporation"},
+                           {"name": "certain accounts managed by Orbis Investments"}, {"name": "Orbis Investments"},
+                           {"name": "Accel"}]}
+    assert [i["name"] for i in P.merge_team(run, found)["investors"]] == [
+        "Nvidia", "Accounts managed by Orbis Investments", "Accel"]
 
 
 def test_merging_fills_a_known_founders_blanks_and_extends_a_role_without_replacing_it():

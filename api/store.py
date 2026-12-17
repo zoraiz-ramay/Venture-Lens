@@ -1138,6 +1138,38 @@ def save_assessment(run_id, score, department_fit, routing=None):
     return result
 
 
+def complete_run(run_id: int, result: dict) -> bool:
+    """A basic run's Siemens Fit, written into the run it was assessed from. False if it was not.
+
+    A basic search returns when the profile is researched and its Siemens Fit is assessed
+    afterwards (core/pipeline.assess_fit). That assessment is the rest of the same run — made from
+    that run's research and nothing newer, once — so it completes the run rather than becoming a
+    second one: the page a reviewer is reading keeps its address, its lookups and its place.
+    Written only while the run still has no assessment, so two assessments finishing together
+    leave one, and a run that already has its Siemens Fit is never rewritten."""
+    rt = result.get("routing") or {}
+    sc = result.get("score") or {}
+    stored = {k: v for k, v in result.items() if k not in ("run_id", "run_created_at", "cached", "freshness")}
+    with _conn() as con:
+        con.execute("BEGIN IMMEDIATE")
+        row = con.execute("SELECT company_id, result_json FROM runs WHERE id=?", (run_id,)).fetchone()
+        if not row or json.loads(row[1]).get("assessment"):
+            return False
+        con.execute(
+            "UPDATE runs SET result_json=?, pillar=?, secondary=?, final_score=?, sfs=?, sfs_line=?, department_id=? "
+            "WHERE id=?",
+            (json.dumps(stored, default=str), str(rt.get("pillar", "")), ",".join(rt.get("secondary", []) or []),
+             float(sc["final_score"]) if sc.get("final_score") is not None else None,
+             1 if rt.get("sfs_relevant") else 0, str(rt.get("sfs_line", ""))[:60],
+             "*" if stored.get("departments") else (stored.get("department") or {}).get("id") or None, run_id))
+        if row[0] is not None:
+            _record_criteria(con, row[0], run_id, stored)
+        _record_tool_checks(con, run_id, stored)
+        _record_llm_calls(con, run_id, stored)
+    _upload_to_s3()
+    return True
+
+
 # ---------------------------------------------------------------------- stored research
 
 # "team" was missing, so the team lookup's save was a silent no-op: a Refresh's finds were lost,

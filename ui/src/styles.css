@@ -1545,6 +1545,9 @@ details.blind > summary { cursor: pointer; padding: 10px 14px; font-weight: 600;
 .biz-customers { --stage: var(--flow-customers); }
 .biz-money { --stage: var(--flow-money); }
 .biz-section { container-type: inline-size; }
+/* The steps still being searched for, under a wheel that already shows the rest (BusinessFlow.jsx). */
+.biz-filling { margin: 10px 0 0; font-size: var(--fs-table); }
+.biz-filling .spinner { width: 12px; height: 12px; margin: 0 4px -1px 0; }
 .biz-spin {
   display: grid; grid-template-columns: var(--biz-wheel) minmax(0, 1fr); gap: 28px; align-items: center; margin-top: 4px; }
 .biz-wheel { position: relative; width: var(--biz-wheel); aspect-ratio: 1; }
@@ -1868,6 +1871,16 @@ details.blind > summary { cursor: pointer; padding: 10px 14px; font-weight: 600;
 .fit-route { display: flex; justify-content: center; align-items: baseline; gap: 6px; margin: 4px 0 12px; }
 .fit-route strong { font-size: 18px; font-weight: 700; color: var(--text-1); }
 .profile-fit .score-card-bars li { grid-template-columns: 74px minmax(0, 1fr) 24px; }
+/* Siemens Fit while it is being assessed (FitProgress.jsx): the ring fills as steps finish, with the
+   steps under way beneath it, in the box the card will take. */
+.fit-progress-ring { display: flex; justify-content: center; margin: 10px 0 6px; }
+.fit-progress-now { margin: 0 0 10px; font-size: 11.5px; line-height: 1.35; text-align: center; color: var(--text-2); }
+.fit-steps li { font-size: 11.5px; }
+.fit-step-detail { display: block; font-weight: 400; color: var(--text-3); }
+.fit-progress-error { display: grid; gap: 10px; justify-items: start; font-size: 12.5px; }
+@media (prefers-reduced-motion: no-preference) {
+  .fit-progress-ring circle { transition: stroke-dasharray .6s ease; }
+}
 /* A panel inside its popup: no second frame inside the dialog's own. */
 /* The advanced search under the rail (AdvancedRun.jsx): a square, coloured tile that is the button,
    then the same square holding the progress bar and the log of the agents' steps while it runs. */
@@ -2188,6 +2201,7 @@ button.adv-tile:hover:not(:disabled) .adv-tile-cta svg { transform: translateX(3
 /* Investors | Programmes | Partners | Customers (TeamSection Column): four columns of names, each
    scrolling on its own when it is long, so a company with forty investors does not push the page. */
 .team-cols { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.team-status { margin: 10px 0 0; font-size: var(--fs-table); }
 .team-col { min-width: 0; padding: 10px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-2); }
 /* Icon and count on one line, the label beneath at full width: four columns side by side are too
    narrow for "PROGRAMMES" and a count on one line. */

@@ -60,7 +60,57 @@ describe("BusinessFlow", () => {
     expect(link).toHaveAttribute("href", "https://seg.test");
     expect(link).toHaveAttribute("target", "_blank");
     expect(document.querySelector(".biz-sources")).toBeNull();
-    expect(api.runBusinessFlow).toHaveBeenCalledWith(601);
+    expect(api.runBusinessFlow).toHaveBeenCalledWith(601, expect.any(Function));
+  });
+
+  it("draws the steps the research covers at once, and adds the ones still searched for without moving the reader", async () => {
+    // Searching for a missing step took 20s, and the whole wheel waited for it behind a skeleton.
+    let hear, finish;
+    api.runBusinessFlow.mockImplementation((id, onPartial) => { hear = onPartial; return new Promise((r) => { finish = r; }); });
+    render(<BusinessFlow res={{ run_id: 621, company: "Radical Dot" }} />);
+    expect(screen.getByRole("status", { name: "Writing how this startup works" })).toBeInTheDocument();
+    const [problem, offer, customers] = FLOW.steps;
+    hear({ pending: true, partial: { status: "ok", steps: [problem, customers], searching: ["What they offer", "How it makes money"] } });
+    const labels = async () => within(await wheel()).getAllByRole("tab").map((t) => t.querySelector(".biz-node-label").textContent);
+    expect(await labels()).toEqual(["The problem", "Who buys it"]);
+    expect(screen.queryByRole("status", { name: "Writing how this startup works" })).toBeNull();
+    expect(screen.getByText(/Still looking for: what they offer, how it makes money\./)).toBeInTheDocument();
+    // The reader moves on to the second sentence; a step found later lands before it on the rim.
+    fireEvent.click(screen.getByRole("tab", { name: "Who buys it" }));
+    expect(panel()).toHaveTextContent("Chemical producers.");
+    finish({ ...FLOW, steps: [problem, offer, customers] });
+    await waitFor(async () => expect(await labels()).toEqual(["The problem", "What they offer", "Who buys it"]));
+    expect(panel()).toHaveTextContent("Chemical producers.");                    // still the sentence being read
+    expect(screen.getByRole("tab", { name: "Who buys it" })).toHaveAttribute("aria-selected", "true");
+    expect(panel()).toHaveTextContent("3 / 3");
+    expect(screen.queryByText(/Still looking for/)).toBeNull();
+  });
+
+  it("opens on the first step, even one found after the wheel was drawn, until the reader chooses", async () => {
+    let hear, finish;
+    api.runBusinessFlow.mockImplementation((id, onPartial) => { hear = onPartial; return new Promise((r) => { finish = r; }); });
+    render(<BusinessFlow res={{ run_id: 622, company: "Radical Dot" }} />);
+    const [problem, offer, customers] = FLOW.steps;
+    hear({ pending: true, partial: { status: "ok", steps: [offer, customers], searching: ["The problem"] } });
+    await wheel();
+    expect(panel()).toHaveTextContent("A technology that turns plastic waste into chemicals.");
+    finish({ ...FLOW, steps: [problem, offer, customers] });
+    await waitFor(() => expect(panel()).toHaveTextContent("Mixed plastic waste cannot be recycled today."));
+    expect(panel()).toHaveTextContent("1 / 3");
+  });
+
+  it("shows nothing of the last run once the run under it has no flow to show yet", async () => {
+    // A refresh keeps the page mounted while its run changes: the old wheel stayed up under
+    // "Available once the evaluation has finished."
+    api.runBusinessFlow.mockResolvedValue(FLOW);
+    const { rerender } = render(<BusinessFlow res={{ run_id: 623, company: "Radical Dot" }} />);
+    await wheel();
+    rerender(<BusinessFlow res={{ streaming: true, company: "Radical Dot" }} />);
+    expect(screen.getByText("Available once the evaluation has finished.")).toBeInTheDocument();
+    expect(screen.queryByRole("tablist", { name: /step by step/ })).toBeNull();
+    rerender(<BusinessFlow res={{ run_id: 623, company: "Radical Dot" }} />);      // back on a run already read
+    expect(await wheel()).toBeInTheDocument();
+    expect(api.runBusinessFlow).toHaveBeenCalledTimes(1);
   });
 
   it("shows the chosen step's sentence and steps through them with the arrow keys", async () => {
@@ -168,6 +218,17 @@ describe("BusinessFlow repetition", () => {
     expect(text("The problem")).toBe("Factories are short of labour.");
     expect(text("How it makes money")).toBe("Its commercial deployment is hardware.");
     expect(within(story).queryByRole("tab", { name: "How it works" })).toBeNull();
+  });
+
+  it("keeps the words before a full stop that does not end the sentence", async () => {
+    // Collected by pattern, "Nebius Group N.V. sells …" lost everything up to "V."
+    const sentence = "Nebius Group N.V. sells GPU capacity worth $15.5 billion to Meta.";
+    api.runBusinessFlow.mockResolvedValue({ status: "ok", steps: [
+      step("offer", "What they offer", sentence), step("customers", "Who buys it", "AI builders rent it by the hour.")] });
+    render(<BusinessFlow res={{ run_id: 7402, company: "Nebius" }} />);
+    const story = await screen.findByRole("tablist", { name: "How this startup works, step by step" });
+    fireEvent.click(within(story).getByRole("tab", { name: "What they offer" }));
+    expect(screen.getByRole("tabpanel").querySelector(".biz-detail-text").firstChild.textContent).toBe(sentence);
   });
 });
 

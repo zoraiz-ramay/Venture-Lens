@@ -125,6 +125,24 @@ describe("TeamSection", () => {
     await new Promise((r) => setTimeout(r, 20));
     expect(api.runLookup.mock.calls.map(([, kind]) => kind).filter((k) => k === "relations" || k === "customers")).toEqual([]);
   });
+
+  it("says a search is running, and names the lists a search did not answer for", async () => {
+    let resolve;
+    lookups({ team: [new Promise((r) => { resolve = r; })] });
+    render(<TeamSection res={{ ...RUN, run_id: 7512 }} />);
+    expect(screen.getByText(/Searching the web for founders, programmes, awards and partners/)).toBeInTheDocument();
+    // The founders search answered; the other two timed out. Not the same as a company with neither.
+    resolve({ founders: [ADA], programs: [], investors: [], partners: [], searched: ["founders"] });
+    expect(await screen.findByText(/The search for programmes and awards, partners did not answer/)).toBeInTheDocument();
+  });
+
+  it("says nothing more once every list was searched, even when some came back empty", async () => {
+    lookups({ team: [{ founders: [ADA], programs: [], investors: [], partners: [], searched: ["founders", "programs", "partners"] }] });
+    render(<TeamSection res={{ ...RUN, run_id: 7513 }} />);
+    await waitFor(() => expect(teamCalls()).toHaveLength(1));
+    await waitFor(() => expect(screen.queryByText(/Searching the web/)).toBeNull());
+    expect(screen.queryByText(/did not answer/)).toBeNull();
+  });
 });
 
 describe("the field's investor map", () => {

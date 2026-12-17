@@ -4,6 +4,7 @@ from __future__ import annotations
 import concurrent.futures
 import contextlib
 import contextvars
+import copy
 import functools
 import logging
 import time
@@ -173,14 +174,21 @@ def evaluate(name: str, glassdollar_path: str, tools_path: str, do_web: bool = T
              df: "pd.DataFrame" = None, on_step=None, use_web_cache: bool = True,
              on_partial=None, tracxn=None, department: dict | None = None,
              prior_runs: list | None = None, departments: list | None = None,
-             team_record: dict | None = None, depth: str = "advanced") -> dict:
+             team_record: dict | None = None, depth: str = "advanced",
+             basis: dict | None = None) -> dict:
     """Run the pipeline for one startup.
 
     ``depth="basic"`` researches the profile — the company, its summary, people, programmes,
     investors and customers, from the database row, the web search and the company's own site —
-    and assesses Siemens Fit on it (the tool match and the three pillars, for every department).
-    No claim verification, market trend, Team & Ecosystem, Market or total score: it is what the
-    Profile view shows; Scoring & Fit and Market & Risk need ``"advanced"``, the full pipeline.
+    and matches Siemens tools to it. No pillar assessment, claim verification, market trend, Team
+    & Ecosystem, Market or total score: it is what the Profile view shows, and it returns the
+    moment the profile is researched. ``assess_fit`` adds its Siemens Fit afterwards; Scoring & Fit
+    and Market & Risk need ``"advanced"``, the full pipeline.
+
+    ``basis`` is a basic run of the same company for an advanced search to start from: its
+    profile, summary and tool match are kept and only what a basic search does not do is run —
+    enrichment's own searches, the claim checks, the market trend and the scoring. Ignored when it
+    is not a basic run of the company this search resolves to.
 
     ``departments`` assesses the startup for every listed department at once: research, Empower
     and Connect once, Collaborate per department, headed by the department whose needs it answers
@@ -212,7 +220,7 @@ def evaluate(name: str, glassdollar_path: str, tools_path: str, do_web: bool = T
             web.set_search_subject(name)
             return records(_evaluate(name, glassdollar_path, tools_path, do_web, df, on_step,
                                      on_partial, tracxn, department, prior_runs, departments, team_record,
-                                     depth))
+                                     depth, basis))
     finally:
         web.reset_cache_enabled(token)
 
@@ -263,7 +271,7 @@ def _evaluate(name: str, glassdollar_path: str, tools_path: str, do_web: bool = 
               df: "pd.DataFrame" = None, on_step=None, on_partial=None, tracxn=None,
               department: dict | None = None, prior_runs: list | None = None,
               departments: list | None = None, team_record: dict | None = None,
-              depth: str = "advanced") -> dict:
+              depth: str = "advanced", basis: dict | None = None) -> dict:
     basic = depth == "basic"
     # Optional progress callback: on_step(step_label, status) where status is one of
     # "running" | "done" | "error". Reporting must never break the evaluation itself.
@@ -307,6 +315,8 @@ def _evaluate(name: str, glassdollar_path: str, tools_path: str, do_web: bool = 
     row = provider_row if provider_row is not None else find_startup(df, name)
     source = "tracxn" if provider_row is not None else "glassdollar"
     hydrated = False
+    # The row a basic run's web lookup assembled, for the advanced search that starts from it.
+    stored_row = _basis_row(basis) if not basic and provider_row is None else None
     if row is None:
         # A domain is a stronger identity than a fuzzy name match at 0.82: "phena.tech"
         # resolves to exactly one company, while "Phena" competes with FENA Holdings and
@@ -315,8 +325,9 @@ def _evaluate(name: str, glassdollar_path: str, tools_path: str, do_web: bool = 
         row = _by_domain(name)
         hydrated = row is not None     # by-domain returns the full company, not a search hit
     if row is None:
-        # Not confidently in the GlassDollar database -> research it live on the web.
-        row = web_profile_row(name, llm=llm)
+        # Not confidently in the GlassDollar database -> research it live on the web. The basic
+        # run already did, five searches and an extraction ago: its row is that lookup's answer.
+        row = stored_row if stored_row is not None else web_profile_row(name, llm=llm)
         source = "web"
         if row is None:
             _step("INPUT", "error")
@@ -385,6 +396,9 @@ def _evaluate(name: str, glassdollar_path: str, tools_path: str, do_web: bool = 
     from .judgment import score_research, decision_research
     company = str(row.get("company_name", "")) or name
     web.set_search_subject(company)
+    # Only the same company, as the same kind of record: a basic run of another resolution of the
+    # name is not this company's profile.
+    based = basis if not basic and provider_row is None and _usable_basis(basis, company, source) else None
     deps = list(departments or ([department] if department else []))
     # The raw database values ride along in the result: the header profile only keeps funding
     # after format_funding has rounded it, and "€2.0M" can be €1.96M, one band lower.
@@ -435,6 +449,15 @@ def _evaluate(name: str, glassdollar_path: str, tools_path: str, do_web: bool = 
                               _Pick(site, "site"), _Pick(searched, "web"), _profile_progress, known_team),
             # Siemens Fit is on the Profile view, so a basic search runs the tool match too.
             "fit": _spawn("fit", match_siemens_tools, row, local["pitch_pdf"], tools, llm),
+        } if based is None else {
+            # An advanced search of a company whose basic run is on hand adds what that run lacks
+            # and researches nothing it holds: its summary, its profile (already merged with the
+            # earlier runs' evidence) and its tool match are taken as they are. Each took a model
+            # call or a search wave to produce, and the fit match was the longest call on the chain.
+            "summary": _have(based["summary"]),
+            "profile": _have({"profile": copy.deepcopy(based["deep_profile"]), "facts": _stored_facts(based)}),
+            "fit": (_have(based["fit"]) if based.get("fit")
+                    else _spawn("fit", match_siemens_tools, row, local["pitch_pdf"], tools, llm)),
         }
         if not basic:
             # Everything the Profile view does not read: the claim checks and the market.
@@ -460,7 +483,7 @@ def _evaluate(name: str, glassdollar_path: str, tools_path: str, do_web: bool = 
         for fut in concurrent.futures.as_completed(pending):
             section = pending[fut]
             done[section] = fut.result()
-            if section == "profile":
+            if section == "profile" and based is None:
                 done[section] = carry_forward.merge_profile(
                     done[section], priors, now.isoformat(timespec="seconds"), carried)
             elif section == "trend":
@@ -510,7 +533,7 @@ def _evaluate(name: str, glassdollar_path: str, tools_path: str, do_web: bool = 
         _step("REVIEW", "done")
         if basic:
             return _basic_result(name, row, source, provider_status, llm, enriched.result(), done, priors,
-                                 carried, traction_inputs, _emit, deps, do_web)
+                                 carried, traction_inputs, _emit)
 
         fit = done["fit"]
         verification, summary, trend = done["verification"], done["summary"], done["trend"]
@@ -603,15 +626,20 @@ def _evaluate(name: str, glassdollar_path: str, tools_path: str, do_web: bool = 
 
 
 def _basic_result(name, row, source, provider_status, llm, enrichment, done, priors, carried,
-                  traction_inputs, _emit, deps=(), do_web=True) -> dict:
-    """A basic search's result: the profile, Siemens Fit and what they rest on, marked
+                  traction_inputs, _emit) -> dict:
+    """A basic search's result: the researched profile and what it rests on, marked
     ``depth: "basic"`` so the page offers an advanced search where scoring would be, rather than
     an empty score.
 
-    Siemens Fit is assessed exactly as an advanced run assesses it (Empower and Connect once,
-    Collaborate per department), on the research a basic search has: no verification and no trend,
-    so Connect's funded peers are absent. Team & Ecosystem and Market are not run, so the total
-    stays pending and the run is never served to an advanced search (api/main.py)."""
+    Siemens Fit is not in it. It used to be assessed here, after the profile had landed, and a
+    reviewer waited ~15s more for a profile that was already complete (measured: profile at 43s,
+    result at 61s). ``assess_fit`` assesses it afterwards, from this result, into the same run.
+    The tool match (``fit``) stays: it runs beside the profile research and lands before it.
+
+    ``profile_facts_at`` is where the profile's own facts start in ``facts``, and a web-resolved
+    company keeps its ``application`` (the row the web lookup assembled — public by construction;
+    a database row is never stored, it carries the applicant's contact details): an advanced
+    search starts from this run instead of researching the profile again (``basis``)."""
     deep_profile = done["profile"]["profile"]
     profile, profile_sources = _header_profile(row, deep_profile, source)
     facts = enrichment["facts"] + done["profile"]["facts"]
@@ -623,20 +651,69 @@ def _basic_result(name, row, source, provider_status, llm, enrichment, done, pri
               "provider_status": {"tracxn": provider_status},
               "company": str(row.get("company_name", "")) or name,
               "profile": profile, "profile_sources": profile_sources, "summary": done["summary"],
-              "facts": [f.as_dict() for f in facts], "deep_profile": deep_profile,
+              "facts": [f.as_dict() for f in facts], "profile_facts_at": len(enrichment["facts"]),
+              "deep_profile": deep_profile,
               "traction_inputs": traction_inputs, "fit": done.get("fit")}
+    if source == "web":
+        result["application"] = {k: _cell(v) for k, v in row.items()}
     if priors or carried:
         result["carry_forward"] = {"prior_runs": len(priors), **carried}
-    if deps:
-        from .assessment import build_all
-        run = {**_research(name, row, facts, done, profile, trend=None),
-               "fit": done.get("fit"), "company": result["company"]}
-        result = build_all(result, list(deps), _pillars_for_all(run, list(deps), llm, do_web), None, None)
-        result["depth"] = "basic"
-        _emit("departments", result["departments"])
-        _emit("assessment", result["assessment"])
-        _emit("routing", result["routing"])
     return result
+
+
+# The steps of a basic run's Siemens Fit, in the order they start. ``assess_fit`` reports each as
+# it starts and as it finishes, so the page can say what is being worked on instead of a spinner.
+FIT_STEPS = ("concepts", "empower", "connect", "collaborate", "route")
+# What a stored run carries that is the API's or this function's own, not research.
+_NOT_RESEARCH = ("run_id", "run_created_at", "cached", "freshness", "private", "token_usage", "degraded")
+
+
+@_tracer.start_as_current_span("assess_fit")
+def assess_fit(result: dict, departments: list, llm: "LLMClient | None" = None, do_web: bool = True,
+               on_step=None, application: dict | None = None) -> dict:
+    """A basic run with its Siemens Fit: the three pillars for every department, as the run's own.
+
+    Assessed exactly as it was inside the basic search (Empower and Connect once, Collaborate per
+    department; no Team & Ecosystem or Market, so no total), on the research the run holds.
+    ``application`` is the database row for a run that does not store one (see ``_basic_result``);
+    the evidence reads it last, so it matters only for a company with little research.
+
+    ``on_step(step, state, detail)`` — state "running" | "done" — reports FIT_STEPS as they go.
+    The model calls made here are added to the run's own token log and its degraded stages."""
+    from .assessment import build_all
+    llm = llm or LLMClient()
+
+    def step(name, state, detail=""):
+        if on_step is not None:
+            try:
+                on_step(name, state, detail)
+            except Exception:
+                pass
+
+    base = {k: v for k, v in result.items() if k not in _NOT_RESEARCH}
+    run = {**base, "verification": None, "trend": None,
+           "application": base.get("application") or application or {}}
+    with _run_records() as records:
+        pillars = _pillars_for_all(run, list(departments), llm, do_web, step)
+        step("route", "running")
+        out = build_all(base, list(departments), pillars, None, None)
+        out["depth"] = "basic"
+        fresh = records({"found": True})
+    step("route", "done")
+    usage, added = result.get("token_usage") or {}, fresh.get("token_usage") or {}
+    if added:
+        # After the research's own calls on the run's clock, so the waterfall draws one run.
+        at = max([c.get("start_ms", 0) + c.get("duration_ms", 0) for c in usage.get("log") or []] + [0])
+        shift = lambda rows: [{**r, "start_ms": r.get("start_ms", 0) + at} for r in rows]  # noqa: E731
+        out["token_usage"] = {**llm_mod.summarize_usage(list(usage.get("log") or []) + shift(added["log"])),
+                              "searches_reused": usage.get("searches_reused", 0) + added.get("searches_reused", 0),
+                              "timeline": list(usage.get("timeline") or []) + shift(added.get("timeline") or [])}
+    elif usage:
+        out["token_usage"] = usage
+    degraded = list(result.get("degraded") or []) + list(fresh.get("degraded") or [])
+    if degraded:
+        out["degraded"] = degraded
+    return out
 
 
 class _Pick:
@@ -650,6 +727,43 @@ class _Pick:
 
     def result(self):
         return self._future.result()[self._key]
+
+
+def _have(value) -> "concurrent.futures.Future":
+    """A branch whose answer is already on hand, read like one that ran."""
+    done = concurrent.futures.Future()
+    done.set_result(value)
+    return done
+
+
+def _basis_row(basis) -> "pd.Series | None":
+    """The row a web-resolved basic run stored, or None (see ``_basic_result``)."""
+    if not isinstance(basis, dict) or basis.get("depth") != "basic" or basis.get("source") != "web":
+        return None
+    row = basis.get("application")
+    return pd.Series(row) if isinstance(row, dict) and str(row.get("company_name", "")).strip() else None
+
+
+def _usable_basis(basis, company: str, source: str) -> bool:
+    """A basic run of this very company, resolved the same way, with everything an advanced
+    search takes from it."""
+    return (isinstance(basis, dict) and basis.get("depth") == "basic" and bool(basis.get("found", True))
+            and basis.get("source") == source
+            and str(basis.get("company", "")).strip().casefold() == str(company).strip().casefold()
+            and isinstance(basis.get("deep_profile"), dict) and bool(str(basis.get("summary") or "").strip())
+            and isinstance(basis.get("profile_facts_at"), int))
+
+
+def _stored_facts(basis: dict) -> list:
+    """The profile's own facts of a stored basic run, as the Facts they were."""
+    from .provenance import Fact
+    out = []
+    for fact in (basis.get("facts") or [])[basis["profile_facts_at"]:]:
+        try:
+            out.append(Fact(**fact))
+        except TypeError:
+            continue
+    return out
 
 
 def _join_research(name, row, enrichment, done, profile, profile_sources, traction_inputs, _emit):
@@ -751,11 +865,18 @@ def assess_departments(result: dict, departments: list, llm: "LLMClient | None" 
         return records(_assess_department(result, departments, llm, do_web))
 
 
-def _pillars_for_all(run: dict, departments: list, llm, do_web: bool) -> dict:
-    """{department id: packaged pillar result}, sharing everything but Collaborate."""
+def _pillars_for_all(run: dict, departments: list, llm, do_web: bool, on_step=None) -> dict:
+    """{department id: packaged pillar result}, sharing everything but Collaborate.
+
+    ``on_step(step, state, detail)`` reports the concepts, each shared pillar and Collaborate
+    (once all departments' are in) as they start and finish."""
     from .pillar_match import prepare_pillars, assess_pillar, for_department, package_pillars
     from .pillars import unassessed
+    say = on_step or (lambda *a: None)
+    say("concepts", "running")
     state = prepare_pillars(run, departments[0], llm, do_web)
+    found = sum(len(v or []) for v in (state.get("concepts") or {}).values())
+    say("concepts", "done", f"{found} grounded concept{'' if found == 1 else 's'}" if state["model"] else "")
     states = {d["id"]: state if i == 0 else for_department(state, d) for i, d in enumerate(departments)}
     if not state["model"]:
         none = {p: unassessed(p, "model_unavailable", "The assessment model is not configured.")
@@ -768,12 +889,23 @@ def _pillars_for_all(run: dict, departments: list, llm, do_web: bool) -> dict:
         except Exception:
             return unassessed(pillar, "error", "This pillar could not be assessed.")
 
+    def shared(pillar, st):
+        out = one(pillar, st)
+        say(pillar.lower(), "done")
+        return out
+
+    labels = ", ".join(str(d.get("label") or d["id"]) for d in departments)
     with concurrent.futures.ThreadPoolExecutor(max_workers=2 + len(departments)) as ex:
-        f_emp = _submit(ex, "pipeline.pillars", one, "Empower", state)
-        f_con = _submit(ex, "pipeline.pillars", one, "Connect", state)
+        for name in ("empower", "connect"):
+            say(name, "running")
+        say("collaborate", "running", labels)
+        f_emp = _submit(ex, "pipeline.pillars", shared, "Empower", state)
+        f_con = _submit(ex, "pipeline.pillars", shared, "Connect", state)
         f_col = {i: _submit(ex, "pipeline.pillars", one, "Collaborate", st) for i, st in states.items()}
+        collaborate = {i: f.result() for i, f in f_col.items()}
+        say("collaborate", "done", labels)
         emp, con = f_emp.result(), f_con.result()
-        return {i: package_pillars(states[i], {"Empower": emp, "Collaborate": f_col[i].result(),
+        return {i: package_pillars(states[i], {"Empower": emp, "Collaborate": collaborate[i],
                                                "Connect": con}) for i in states}
 
 
